@@ -80,6 +80,13 @@ export class GameEngine {
     else if (this.status === GameStatus.PAUSED) this.status = GameStatus.PLAYING;
   }
 
+  // [9] Encerrar a partida pelo menu (RF19). Gera o mesmo evento gameOver, com motivo QUIT.
+  quit() {
+    if (this.status !== GameStatus.PLAYING && this.status !== GameStatus.PAUSED) return false;
+    this.endGame(EndReason.QUIT);
+    return true;
+  }
+
   get remainingMs() {
     return Math.max(TIME_LIMIT_MS - this.elapsedMs, 0);
   }

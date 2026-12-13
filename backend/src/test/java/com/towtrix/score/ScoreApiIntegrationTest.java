@@ -175,6 +175,23 @@ class ScoreApiIntegrationTest {
         assertBadRequest(post("/api/scores", scoreJson(100, 1, 0, "TIME_UP", 10, 0, 120_001)));
     }
 
+    // ---------- Sprint 4: partida encerrada pelo menu ----------
+
+    @Test
+    void savesQuitMatch() throws Exception {
+        HttpResponse<String> response = post("/api/scores", scoreJson(420, 2, 0, "QUIT", 9, 1, 35_500));
+
+        assertThat(response.statusCode()).isEqualTo(201);
+        assertThat(body(response)).containsEntry("endReason", "QUIT").containsEntry("durationMs", 35_500L);
+    }
+
+    @Test
+    void quitMatchCanSetNewBest() throws Exception {
+        post("/api/scores", scoreJson(100, 1, 0, "TIME_UP"));
+
+        assertThat(body(post("/api/scores", scoreJson(900, 4, 0, "QUIT")))).containsEntry("newBest", true);
+    }
+
     @Test
     void rejectsMissingStats() throws Exception {
         assertBadRequest(post("/api/scores",

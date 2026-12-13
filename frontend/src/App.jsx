@@ -1,14 +1,25 @@
 import { useCallback, useRef, useState } from 'react';
 import { useGame } from './hooks/useGame.js';
 import { useBestScore } from './hooks/useBestScore.js';
+import { useSettings } from './hooks/useSettings.js';
+import { EndReason } from './engine/constants.js';
 import { Hud } from './components/Hud.jsx';
 import { PiecePreview } from './components/PiecePreview.jsx';
 import { Overlay } from './components/Overlay.jsx';
+import { SettingsPanel } from './components/SettingsPanel.jsx';
+import { keyLabel } from './input/keyboard.js';
+
+// Partida encerrada pelo menu sem nenhuma peça fixada não tem o que registrar.
+function shouldSubmit(match) {
+  return !(match.endReason === EndReason.QUIT && match.piecesPlaced === 0);
+}
 
 export default function App() {
   const canvasRef = useRef(null);
   const best = useBestScore();
   const { save } = best;
+  const { settings, update: updateSettings, reset: resetSettings, persisted } = useSettings();
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // Resultado completo da última partida (motivo e estatísticas), vindo do evento gameOver do engine.
   const [lastMatch, setLastMatch] = useState(null);
 
@@ -16,20 +27,31 @@ export default function App() {
   const handleGameOver = useCallback(
     ({ reason, ...stats }) => {
       const match = { ...stats, endReason: reason };
-      setLastMatch(match);
-      save(match);
+      const submitted = shouldSubmit(match);
+      setLastMatch({ ...match, submitted });
+      if (submitted) save(match);
     },
     [save],
   );
-  const hud = useGame(canvasRef, { onGameOver: handleGameOver });
+
+  const { hud, commands } = useGame(canvasRef, {
+    onGameOver: handleGameOver,
+    settings,
+    inputEnabled: !settingsOpen, // com a tela de controles aberta, as teclas vão para ela
+  });
   const nextQueue = hud.nextQueue.split('');
+
+  const openSettings = useCallback(() => {
+    commands.pause();
+    setSettingsOpen(true);
+  }, [commands]);
 
   return (
     <main className="app">
       <aside className="side">
         <section className="panel">
           <h3 className="panel-title">
-            Hold <kbd>C</kbd>
+            Hold <kbd>{keyLabel(settings.bindings.hold[0])}</kbd>
           </h3>
           <PiecePreview type={hud.holdType} dimmed={!hud.canHold} label="Peça guardada" />
         </section>
@@ -41,7 +63,26 @@ export default function App() {
       <section className="board-area">
         <div className="board-frame">
           <canvas ref={canvasRef} className="board-canvas" aria-label="Tabuleiro" />
-          <Overlay hud={hud} lastMatch={lastMatch} best={best} />
+          {settingsOpen ? (
+            <div className="overlay">
+              <SettingsPanel
+                settings={settings}
+                persisted={persisted}
+                onChange={updateSettings}
+                onReset={resetSettings}
+                onClose={() => setSettingsOpen(false)}
+              />
+            </div>
+          ) : (
+            <Overlay
+              hud={hud}
+              lastMatch={lastMatch}
+              best={best}
+              bindings={settings.bindings}
+              commands={commands}
+              onOpenSettings={openSettings}
+            />
+          )}
         </div>
       </section>
 
@@ -54,6 +95,11 @@ export default function App() {
               <PiecePreview key={index} type={type} cell={index === 0 ? 20 : 14} label={`Próxima ${index + 1}`} />
             ))}
           </div>
+        </section>
+        <section className="panel fullscreen-hint">
+          <button type="button" className="btn" onClick={commands.toggleFullscreen}>
+            Tela cheia ({keyLabel(settings.bindings.toggleFullscreen[0])})
+          </button>
         </section>
       </aside>
     </main>

@@ -222,3 +222,140 @@ button {
     animation: none;
   }
 }
+
+/* Sprint 4: botões de menu, tela de controles */
+.btn {
+  margin: 0;
+  padding: 8px 16px;
+  font-size: 0.9rem;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(0, 240, 255, 0.35);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.btn:hover,
+.btn:focus-visible {
+  background: rgba(0, 240, 255, 0.12);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.35);
+  outline: none;
+}
+
+.btn.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.menu-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.menu-buttons.vertical {
+  flex-direction: column;
+  align-items: stretch;
+  min-width: 220px;
+}
+
+.fullscreen-hint {
+  display: flex;
+  justify-content: center;
+}
+
+.settings {
+  width: 100%;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 16px;
+  text-align: left;
+}
+
+.settings h2 {
+  text-align: center;
+}
+
+.bindings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+
+.bindings th {
+  font-weight: 400;
+  color: var(--muted);
+  text-align: left;
+  padding: 6px 8px 6px 0;
+  white-space: nowrap;
+}
+
+.bindings td {
+  padding: 4px 0;
+}
+
+.key-chip {
+  display: inline-flex;
+  align-items: center;
+  margin: 2px 4px 2px 0;
+}
+
+.key-chip.fixed kbd {
+  opacity: 0.6;
+}
+
+.chip-remove {
+  margin: 0 0 0 -2px;
+  padding: 0 4px;
+  border: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.chip-remove:hover {
+  color: var(--danger);
+}
+
+.capture {
+  margin: 2px 0;
+  padding: 1px 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  color: var(--muted);
+}
+
+.capture.active {
+  border-color: #ffe600;
+  color: #ffe600;
+}
+
+.handling {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  font-size: 0.85rem;
+}
+
+.handling label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.handling-title {
+  grid-column: 1 / -1;
+}
+
+.handling input {
+  grid-column: 1;
+  accent-color: var(--accent);
+}
+
+.handling output {
+  grid-column: 2;
+  font-variant-numeric: tabular-nums;
+}

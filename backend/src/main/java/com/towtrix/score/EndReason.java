@@ -7,5 +7,7 @@ public enum EndReason {
     /** A peça nova nasceu em cima de blocos. */
     BLOCK_OUT,
     /** A peça foi fixada inteira acima da área visível. */
-    LOCK_OUT
+    LOCK_OUT,
+    /** O jogador encerrou ou reiniciou a partida pelo menu de pausa. */
+    QUIT
 }

@@ -41,4 +41,5 @@ export const EndReason = Object.freeze({
   TIME_UP: 'TIME_UP', // cronômetro zerou
   BLOCK_OUT: 'BLOCK_OUT', // peça nova nasceu em cima de blocos
   LOCK_OUT: 'LOCK_OUT', // peça fixada inteira acima da área visível
+  QUIT: 'QUIT', // jogador encerrou ou reiniciou pelo menu de pausa (RF19)
 });

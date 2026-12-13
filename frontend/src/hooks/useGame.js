@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { GameEngine } from '../engine/GameEngine.js';
+import { GameStatus } from '../engine/constants.js';
 import { Renderer2D } from '../renderers/Renderer2D.js';
 import { actionForKey } from '../input/keyboard.js';
+import { InputController } from '../input/InputController.js';
+import { toggleFullscreen } from '../input/fullscreen.js';
 
 const STEP_MS = 1000 / 60; // lógica a 60 passos/s, independente do FPS da tela (RNF01)
 const MAX_FRAME_MS = 250; // evita "espiral da morte" ao voltar de uma aba inativa
-const REPEATABLE_ACTIONS = new Set(['moveLeft', 'moveRight', 'softDrop']);
 
 // Só valores que o React precisa mostrar. O tempo vai em segundos inteiros (arredondado para cima),
 // assim o HUD re-renderiza 1x por segundo, e não a cada frame.
@@ -24,22 +26,66 @@ function hudFrom(snapshot) {
   };
 }
 
-// Liga engine + renderer + teclado ao React.
-// O React só recebe o HUD quando ele muda; o tabuleiro é desenhado direto no canvas.
-export function useGame(canvasRef, { onGameOver } = {}) {
-  // useState com inicializador: o engine é criado uma única vez por montagem.
-  const [engine] = useState(() => new GameEngine());
+// Comandos de alto nível usados pelos botões do menu (e pelo teclado).
+function createCommands(engine) {
+  return {
+    start: () => engine.start({ seed: Date.now() }),
+    togglePause: () => engine.togglePause(),
+    pause: () => engine.status === GameStatus.PLAYING && engine.togglePause(),
+    resume: () => engine.status === GameStatus.PAUSED && engine.togglePause(),
+    // Reiniciar = encerrar a atual (gera gameOver com QUIT) + começar outra.
+    restart: () => {
+      engine.quit();
+      engine.start({ seed: Date.now() });
+    },
+    quit: () => engine.quit(),
+    toggleFullscreen: () => toggleFullscreen(),
+  };
+}
 
+// Liga engine + renderer + input ao React.
+// O React só recebe o HUD quando ele muda; o tabuleiro é desenhado direto no canvas.
+export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }) {
+  // useState com inicializador: engine e comandos são criados uma única vez por montagem.
+  const [engine] = useState(() => new GameEngine());
+  const [commands] = useState(() => createCommands(engine));
+
+  // [5] Refs: o loop e os listeners leem sempre o valor atual sem recriar o efeito principal.
   const onGameOverRef = useRef(onGameOver);
+  const bindingsRef = useRef(settings.bindings);
+  const handlingRef = useRef(settings.handling);
+  const inputEnabledRef = useRef(inputEnabled);
+  const controllerRef = useRef(null);
   useEffect(() => {
     onGameOverRef.current = onGameOver;
-  }, [onGameOver]);
+    bindingsRef.current = settings.bindings;
+    handlingRef.current = settings.handling;
+    inputEnabledRef.current = inputEnabled;
+    controllerRef.current?.setHandling(settings.handling);
+    if (!inputEnabled) controllerRef.current?.releaseAll();
+  }, [onGameOver, settings, inputEnabled]);
 
   const [hud, setHud] = useState(() => hudFrom(engine.getSnapshot()));
 
   useEffect(() => {
     const canvas = canvasRef.current;
     const renderer = new Renderer2D(canvas);
+
+    // O controller fala com o engine para jogadas e com os comandos para start/pausa/tela cheia.
+    const target = {
+      moveLeft: () => engine.moveLeft(),
+      moveRight: () => engine.moveRight(),
+      softDrop: () => engine.softDrop(),
+      hardDrop: () => engine.hardDrop(),
+      rotateClockwise: () => engine.rotateClockwise(),
+      rotateCounterClockwise: () => engine.rotateCounterClockwise(),
+      hold: () => engine.hold(),
+      start: commands.start,
+      togglePause: commands.togglePause,
+      toggleFullscreen: commands.toggleFullscreen,
+    };
+    const controller = new InputController(target, handlingRef.current);
+    controllerRef.current = controller;
 
     // [1] Ajuste de tamanho conforme o container
     const container = canvas.parentElement;
@@ -56,10 +102,13 @@ export function useGame(canvasRef, { onGameOver } = {}) {
         renderer.showText(combo > 0 ? `COMBO ×${combo}  +${points}` : `+${points}`, now);
       }),
       engine.on('hardDrop', ({ cells }) => renderer.glowCells(cells, performance.now())),
-      engine.on('gameOver', (result) => onGameOverRef.current?.(result)),
+      engine.on('gameOver', (result) => {
+        controller.releaseAll();
+        onGameOverRef.current?.(result);
+      }),
     ];
 
-    // [3] Game loop com fixed timestep
+    // [3] Game loop com fixed timestep: input e engine avançam no mesmo passo.
     let frameId;
     let last = performance.now();
     let accumulator = 0;
@@ -69,6 +118,7 @@ export function useGame(canvasRef, { onGameOver } = {}) {
       accumulator += Math.min(now - last, MAX_FRAME_MS);
       last = now;
       while (accumulator >= STEP_MS) {
+        controller.update(STEP_MS);
         engine.update(STEP_MS);
         accumulator -= STEP_MS;
       }
@@ -84,27 +134,45 @@ export function useGame(canvasRef, { onGameOver } = {}) {
     };
     frameId = requestAnimationFrame(frame);
 
-    // [4] Teclado
+    // [4] Teclado -> controller (que cuida de DAS/ARR e ignora a repetição do sistema operacional)
     const onKeyDown = (event) => {
-      const action = actionForKey(event.code);
+      if (!inputEnabledRef.current) return; // tela de controles aberta: ela captura as teclas
+      const action = actionForKey(bindingsRef.current, event.code);
       if (!action) return;
       event.preventDefault(); // impede espaço/setas de rolarem a página
-      // Tecla segurada gera keydown repetido. Só movimento e soft drop repetem;
-      // hard drop, hold, rotação e pausa valem 1x por toque. (DAS/ARR próprios vêm na sprint de input.)
-      if (event.repeat && !REPEATABLE_ACTIONS.has(action)) return;
-      if (action === 'start') engine.start({ seed: Date.now() });
-      else engine[action]();
+      controller.press(action);
+      if (action === 'togglePause') controller.releaseAll();
     };
+    const onKeyUp = (event) => {
+      const action = actionForKey(bindingsRef.current, event.code);
+      if (action) controller.release(action);
+    };
+
+    // [6] Janela perdeu o foco (alt-tab, outra aba): pausa e solta as teclas, senão o timer corre sozinho
+    // e uma tecla "presa" continuaria deslizando a peça.
+    const onBlur = () => {
+      controller.releaseAll();
+      commands.pause();
+    };
+    const onVisibility = () => document.hidden && onBlur();
+
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       cancelAnimationFrame(frameId);
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
       resizeObserver.disconnect();
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       renderer.dispose();
+      controllerRef.current = null;
     };
-  }, [canvasRef, engine]);
+  }, [canvasRef, engine, commands]);
 
-  return hud;
+  return { hud, commands };
 }

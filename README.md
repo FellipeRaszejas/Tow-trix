@@ -26,9 +26,9 @@ Tow-trix/
     └── src/
         ├── engine/             # regras do jogo (board, peças, SRS, 7-bag, GameEngine) + testes
         ├── renderers/          # Renderer2D (canvas), temas, desenho do mino
-        ├── input/              # teclado
+        ├── input/              # teclas/remapeamento, DAS/ARR (InputController), configurações, tela cheia + testes
         ├── api/                # cliente HTTP da API de scores
-        ├── hooks/              # useGame (loop), useBestScore (API)
+        ├── hooks/              # useGame (loop), useBestScore (API), useSettings (localStorage)
         └── components/         # HUD, overlay, prévia de peça (fila e hold)
 ```
 
@@ -90,7 +90,7 @@ Corpo do `POST /api/scores`:
   "piecesPlaced": 46, "holdsUsed": 4, "durationMs": 120000 }
 ```
 
-`endReason`: `TIME_UP` (o tempo acabou), `BLOCK_OUT` (a peça nova não coube) ou `LOCK_OUT` (a peça travou acima do tabuleiro).
+`endReason`: `TIME_UP` (o tempo acabou), `BLOCK_OUT` (a peça nova não coube), `LOCK_OUT` (a peça travou acima do tabuleiro) ou `QUIT` (o jogador encerrou ou reiniciou pelo menu de pausa). Uma partida encerrada pelo menu sem nenhuma peça fixada não é enviada.
 
 Erros de validação respondem `400` no formato ProblemDetail (RFC 9457, `application/problem+json`), com um campo `errors` que diz qual campo está errado e por quê:
 
@@ -117,18 +117,21 @@ Regras cruzadas (barram números impossíveis):
 | backend (testes) | `TEST_DB_URL` | `jdbc:postgresql://localhost:5432/towtrix_test` |
 | frontend | `VITE_API_URL` | vazio (em dev o Vite faz proxy) |
 
-## Controles (Sprint 1)
+## Controles (padrão; todos remapeáveis na tela **Controles**)
 
 | Tecla | Ação |
 |---|---|
-| ← → / A D | mover |
-| ↓ / S | soft drop (+1 ponto por célula) |
+| ← → / A D | mover (segurar: desliza com DAS/ARR) |
+| ↓ / S | soft drop (+1 ponto por célula; segurar repete) |
 | ↑ / W | girar no sentido horário |
 | Z | girar no sentido anti-horário |
 | Espaço | hard drop (+2 pontos por célula) |
 | C / Shift | hold (1 vez por peça) |
-| P / Esc | pausa |
+| P / Esc | pausa (Esc é fixo e não pode ser remapeado) |
+| F | tela cheia |
 | Enter | iniciar / jogar de novo |
+
+Teclas, DAS (170 ms) e ARR (50 ms) ficam salvos no `localStorage` (chave `towtrix.settings`). Tab e Esc não podem ser atribuídos pela tela de controles.
 
 ## Decisões registradas
 
@@ -141,7 +144,9 @@ Regras cruzadas (barram números impossíveis):
 - Combo: cada limpeza seguida soma +50 × n (a 1ª limpeza é n = 0). Uma peça fixada sem limpar quebra o combo.
 - Fila de 3 peças vindas do 7-bag. O hold pode ser usado 1 vez por peça e volta a valer quando uma peça é fixada; a peça que sai do hold nasce na posição e rotação de spawn. O ghost piece aparece como contorno tracejado onde o hard drop deixaria a peça.
 - Ao terminar, a partida envia ao backend também `piecesPlaced`, `holdsUsed` e `durationMs`. A tela de game over mostra o PPS (peças por segundo).
-- Segurar uma tecla só repete movimento e soft drop. Hard drop, hold, rotação e pausa valem 1 vez por toque.
+- Input com DAS/ARR próprios (`InputController`), que ignora a repetição automática do sistema operacional. A última direção apertada vence; ao soltá-la, a direção oposta volta a valer com o DAS zerado. ARR 0 faz a peça ir direto até a parede.
+- A pausa (RF19) congela o timer e mostra os atalhos atuais, com as opções Continuar, Reiniciar, Controles e Encerrar. O jogo também pausa sozinho quando a janela perde o foco.
+- As configurações do jogador ficam no `localStorage`, como pede o documento. Dado salvo inválido ou corrompido volta ao padrão, sem quebrar o jogo.
 - Sem ranking e sem anti-cheat. O backend guarda as partidas e informa o maior score.
 - Spring Boot 4.2 em vez de 3.x, porque o 3.5 saiu do suporte gratuito em 30/06/2026.
 - Flyway em vez de `schema.sql`: as migrações ficam versionadas e o Hibernate só valida o schema.
@@ -155,7 +160,7 @@ Regras cruzadas (barram números impossíveis):
 | 1 | Engine base (board, peças, SRS, 7-bag, gravity, hard/soft drop, line clear), Renderer2D, prévia da próxima peça, API de scores + recorde no HUD | ✅ |
 | 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms; API salva `maxCombo` e `endReason` (migração V2) e devolve erros por campo | ✅ |
 | 3 | Hold, ghost piece, fila de 3 peças; API salva estatísticas da partida (migração V3) com regras cruzadas | ✅ |
-| 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F) | |
+| 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F), pausa automática; API aceita `QUIT` (migração V4) | ✅ |
 | 5 | Temas (Cyber, Minimal), suporte a daltonismo, partículas | |
 | 6 | Áudio (BGM/SFX sintetizados, volumes separados) | |
 | 7 | Renderer3D, troca 2D/3D em tempo real e fallback | |

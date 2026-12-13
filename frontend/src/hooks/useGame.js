@@ -6,8 +6,18 @@ import { actionForKey } from '../input/keyboard.js';
 const STEP_MS = 1000 / 60; // lógica a 60 passos/s, independente do FPS da tela (RNF01)
 const MAX_FRAME_MS = 250; // evita "espiral da morte" ao voltar de uma aba inativa
 
+// Só valores que o React precisa mostrar. O tempo vai em segundos inteiros (arredondado para cima),
+// assim o HUD re-renderiza 1x por segundo, e não a cada frame.
 function hudFrom(snapshot) {
-  return { status: snapshot.status, score: snapshot.score, lines: snapshot.lines, nextType: snapshot.nextType };
+  return {
+    status: snapshot.status,
+    score: snapshot.score,
+    lines: snapshot.lines,
+    combo: snapshot.combo,
+    maxCombo: snapshot.maxCombo,
+    secondsLeft: Math.ceil(snapshot.remainingMs / 1000),
+    nextType: snapshot.nextType,
+  };
 }
 
 // Liga engine + renderer + teclado ao React.
@@ -36,7 +46,11 @@ export function useGame(canvasRef, { onGameOver } = {}) {
 
     // [2] Eventos do engine -> efeitos visuais e callback de fim de jogo
     const unsubscribers = [
-      engine.on('linesCleared', ({ rows }) => renderer.flashRows(rows, performance.now())),
+      engine.on('linesCleared', ({ rows, combo, points }) => {
+        const now = performance.now();
+        renderer.flashRows(rows, now);
+        renderer.showText(combo > 0 ? `COMBO ×${combo}  +${points}` : `+${points}`, now);
+      }),
       engine.on('hardDrop', ({ cells }) => renderer.glowCells(cells, performance.now())),
       engine.on('gameOver', (result) => onGameOverRef.current?.(result)),
     ];

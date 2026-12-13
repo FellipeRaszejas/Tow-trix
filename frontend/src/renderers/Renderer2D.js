@@ -4,6 +4,7 @@ import { NEON_DARK } from './themes.js';
 
 const LINE_FLASH_MS = 300;
 const DROP_GLOW_MS = 180;
+const TEXT_POPUP_MS = 900;
 
 // Renderer 2D (Canvas). Consumidor passivo: só lê o snapshot do engine, nunca altera regras.
 export class Renderer2D {
@@ -35,6 +36,12 @@ export class Renderer2D {
 
   glowCells(cells, now) {
     this.effects.push({ kind: 'cells', cells, start: now, duration: DROP_GLOW_MS });
+  }
+
+  // Texto curto que sobe e some (pontos, combo).
+  showText(text, now) {
+    this.effects = this.effects.filter((effect) => effect.kind !== 'text'); // só um texto por vez
+    this.effects.push({ kind: 'text', text, start: now, duration: TEXT_POPUP_MS });
   }
 
   // ---------- Desenho ----------
@@ -88,13 +95,28 @@ export class Renderer2D {
       ctx.fillStyle = theme.flash;
       ctx.shadowColor = theme.flash;
       ctx.shadowBlur = size;
-      if (effect.kind === 'rows') {
+      if (effect.kind === 'text') {
+        this.drawTextEffect(effect, 1 - alpha);
+      } else if (effect.kind === 'rows') {
         for (const y of effect.rows) ctx.fillRect(0, y * size, size * BOARD_COLS, size);
       } else {
         for (const { x, y } of effect.cells) ctx.fillRect(x * size, y * size, size, size);
       }
       ctx.restore();
     }
+  }
+
+  drawTextEffect(effect, progress) {
+    const { ctx, cellSize: size, theme } = this;
+    const width = size * BOARD_COLS;
+    ctx.globalAlpha = Math.max(0, 1 - progress);
+    ctx.font = `700 ${Math.round(size * 0.75)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = theme.accent;
+    ctx.shadowBlur = size * 0.5;
+    ctx.fillStyle = theme.flash;
+    ctx.fillText(effect.text, width / 2, size * (VISIBLE_ROWS / 2 - progress * 2));
   }
 
   dispose() {

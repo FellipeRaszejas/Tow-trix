@@ -16,10 +16,10 @@ export function useBestScore() {
     }
   }, []);
 
-  const save = useCallback(async ({ score, lines }) => {
+  const save = useCallback(async ({ score, lines, maxCombo, endReason }) => {
     setState((s) => ({ ...s, status: 'saving', error: null, lastResult: null }));
     try {
-      const result = await submitScore({ score, lines });
+      const result = await submitScore({ score, lines, maxCombo, endReason });
       setState({ bestScore: result.bestScore, status: 'ready', error: null, lastResult: result });
     } catch (error) {
       setState((s) => ({ ...s, status: 'error', error: error.message }));

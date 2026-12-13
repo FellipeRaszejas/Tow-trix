@@ -182,3 +182,27 @@ button {
     height: 70vh;
   }
 }
+
+/* Sprint 2: tempo acabando e combo ativo */
+.time-low {
+  color: var(--danger);
+  text-shadow: 0 0 10px var(--danger) !important;
+  animation: pulse 1s ease-in-out infinite;
+}
+
+.combo-active {
+  color: #ffe600;
+  text-shadow: 0 0 10px #ffe600 !important;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .time-low {
+    animation: none;
+  }
+}

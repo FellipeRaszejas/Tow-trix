@@ -81,10 +81,18 @@ Nenhum teste usa mock. O backend sobe um servidor HTTP de verdade, numa porta al
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
 | `GET` | `/api/scores/best` | | `200 { "bestScore": 3000 }` |
-| `POST` | `/api/scores` | `{ "score": 1500, "lines": 12 }` | `201 { id, score, lines, createdAt, bestScore, newBest }` |
+| `POST` | `/api/scores` | `{ "score": 1500, "lines": 12, "maxCombo": 3, "endReason": "TIME_UP" }` | `201 { id, score, lines, maxCombo, endReason, createdAt, bestScore, newBest }` |
 
-Erros de validação respondem `400` no formato ProblemDetail (RFC 9457, `application/problem+json`).
-Limites aceitos: `score` de 0 a 10.000.000 e `lines` de 0 a 100.000.
+`endReason`: `TIME_UP` (o tempo acabou), `BLOCK_OUT` (a peça nova não coube) ou `LOCK_OUT` (a peça travou acima do tabuleiro).
+
+Erros de validação respondem `400` no formato ProblemDetail (RFC 9457, `application/problem+json`), com um campo `errors` que diz qual campo está errado e por quê:
+
+```json
+{ "status": 400, "title": "Bad Request", "detail": "Dados da partida inválidos.",
+  "errors": { "comboConsistentWithLines": "maxCombo deve ser 0 ou menor que lines" } }
+```
+
+Limites aceitos: `score` de 0 a 10.000.000, `lines` e `maxCombo` de 0 a 100.000. Além disso, `maxCombo` precisa ser 0 ou menor que `lines`, porque o combo n exige n + 1 limpezas seguidas.
 
 ## Variáveis de ambiente
 
@@ -115,6 +123,9 @@ Limites aceitos: `score` de 0 a 10.000.000 e `lines` de 0 a 100.000.
 - Rotação SRS com wall kicks, randomizer 7-bag e RNG com seed (o engine é determinístico).
 - Pontos por linhas: Single 100, Double 300, Triple 500, Tetris 800.
 - Line clear instantâneo, com flash branco genérico (a animação de 3 s do documento foi removida).
+- Partida de 120 s. A gravity cai de 1000 ms para 100 ms por linha, de forma linear com o tempo. A pausa congela o timer.
+- Lock delay de 500 ms, reiniciado a cada movimento ou rotação bem-sucedidos com a peça apoiada (até 15 vezes). O contador de resets volta a zero quando a peça desce a uma linha nova. O soft drop não fixa a peça; o hard drop fixa na hora.
+- Combo: cada limpeza seguida soma +50 × n (a 1ª limpeza é n = 0). Uma peça fixada sem limpar quebra o combo.
 - Sem ranking e sem anti-cheat. O backend guarda as partidas e informa o maior score.
 - Spring Boot 4.2 em vez de 3.x, porque o 3.5 saiu do suporte gratuito em 30/06/2026.
 - Flyway em vez de `schema.sql`: as migrações ficam versionadas e o Hibernate só valida o schema.
@@ -126,7 +137,7 @@ Limites aceitos: `score` de 0 a 10.000.000 e `lines` de 0 a 100.000.
 | # | Entrega | Status |
 |---|---|---|
 | 1 | Engine base (board, peças, SRS, 7-bag, gravity, hard/soft drop, line clear), Renderer2D, prévia da próxima peça, API de scores + recorde no HUD | ✅ |
-| 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms | |
+| 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms; API salva `maxCombo` e `endReason` (migração V2) e devolve erros por campo | ✅ |
 | 3 | Hold, ghost piece, fila de 3 peças | |
 | 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F) | |
 | 5 | Temas (Cyber, Minimal), suporte a daltonismo, partículas | |

@@ -36,7 +36,14 @@ export function getBestScore() {
   return request('/api/scores/best');
 }
 
-/** @returns {Promise<{ id: number, score: number, lines: number, createdAt: string, bestScore: number, newBest: boolean }>} */
-export function submitScore({ score, lines }) {
-  return request('/api/scores', { method: 'POST', body: JSON.stringify({ score, lines }) });
+/**
+ * endReason usa os mesmos nomes do backend: 'TIME_UP' | 'BLOCK_OUT' | 'LOCK_OUT'.
+ * @returns {Promise<{ id: number, score: number, lines: number, maxCombo: number, endReason: string,
+ *   createdAt: string, bestScore: number, newBest: boolean }>}
+ */
+export function submitScore({ score, lines, maxCombo, endReason }) {
+  return request('/api/scores', {
+    method: 'POST',
+    body: JSON.stringify({ score, lines, maxCombo, endReason }),
+  });
 }

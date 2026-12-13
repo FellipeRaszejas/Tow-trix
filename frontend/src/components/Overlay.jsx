@@ -1,4 +1,10 @@
-import { GameStatus } from '../engine/constants.js';
+import { EndReason, GameStatus } from '../engine/constants.js';
+
+const END_REASON_TEXT = {
+  [EndReason.TIME_UP]: 'Tempo esgotado!',
+  [EndReason.BLOCK_OUT]: 'Tabuleiro cheio: a peça não coube.',
+  [EndReason.LOCK_OUT]: 'Peça travou acima do tabuleiro.',
+};
 
 function SaveStatus({ best }) {
   if (best.status === 'saving') return <p className="muted">Salvando score…</p>;
@@ -8,27 +14,32 @@ function SaveStatus({ best }) {
   return null;
 }
 
-export function Overlay({ status, score, best }) {
-  if (status === GameStatus.PLAYING) return null;
+export function Overlay({ hud, endReason, best }) {
+  if (hud.status === GameStatus.PLAYING) return null;
 
   return (
     <div className="overlay" role="dialog" aria-live="polite">
-      {status === GameStatus.READY && (
+      {hud.status === GameStatus.READY && (
         <>
           <h2>TOW-TRIX</h2>
+          <p>Faça o máximo de pontos em 2 minutos.</p>
           <p>Pressione <kbd>Enter</kbd> para jogar</p>
         </>
       )}
-      {status === GameStatus.PAUSED && (
+      {hud.status === GameStatus.PAUSED && (
         <>
           <h2>Pausado</h2>
           <p><kbd>P</kbd> ou <kbd>Esc</kbd> para continuar</p>
         </>
       )}
-      {status === GameStatus.GAME_OVER && (
+      {hud.status === GameStatus.GAME_OVER && (
         <>
           <h2>Game Over</h2>
-          <p className="final-score">{score.toLocaleString('pt-BR')} pts</p>
+          {endReason && <p className="muted">{END_REASON_TEXT[endReason]}</p>}
+          <p className="final-score">{hud.score.toLocaleString('pt-BR')} pts</p>
+          <p className="muted">
+            {hud.lines} linhas · combo máximo ×{hud.maxCombo}
+          </p>
           <SaveStatus best={best} />
           <p><kbd>Enter</kbd> para jogar de novo</p>
         </>

@@ -1,16 +1,19 @@
 import {
   BOARD_COLS,
-  GRAVITY_MS,
+  EndReason,
   GameStatus,
   HARD_DROP_POINTS_PER_CELL,
   HIDDEN_ROWS,
-  LINE_CLEAR_POINTS,
+  LOCK_DELAY_MS,
+  MAX_LOCK_RESETS,
   SOFT_DROP_POINTS_PER_CELL,
+  TIME_LIMIT_MS,
 } from './constants.js';
 import { clearFullLines, createBoard, isValidPosition, lockPiece } from './board.js';
 import { getCells, getShape } from './tetrominoes.js';
 import { getKicks } from './srs.js';
 import { createBag, createRng } from './random.js';
+import { gravityIntervalAt, lineClearScore } from './scoring.js';
 
 // Núcleo lógico do jogo: máquina de estados finita e determinística.
 // Não conhece DOM, Canvas nem React. Renderers só leem getSnapshot().
@@ -40,8 +43,19 @@ export class GameEngine {
     this.active = null;
     this.score = 0;
     this.lines = 0;
-    this.gravityElapsed = 0;
+    this.elapsedMs = 0; // [1] tempo jogado (pausa não conta)
+    this.gravityElapsed = 0; // [2] tempo acumulado até a próxima queda
+    this.combo = -1; // [4] -1 = sem sequência; 0 = 1ª limpeza; n = n-ésima seguida
+    this.maxCombo = 0;
+    this.resetLockState();
     this.status = GameStatus.READY;
+  }
+
+  // [3] Estado do lock delay da peça ativa.
+  resetLockState() {
+    this.lockElapsed = 0;
+    this.lockResets = 0;
+    this.lowestY = -Infinity;
   }
 
   // seed opcional: cada partida nova pode ter sua própria sequência de peças.
@@ -58,34 +72,58 @@ export class GameEngine {
     else if (this.status === GameStatus.PAUSED) this.status = GameStatus.PLAYING;
   }
 
+  get remainingMs() {
+    return Math.max(TIME_LIMIT_MS - this.elapsedMs, 0);
+  }
+
   // Chamado pelo game loop em passos fixos (fixed timestep).
   update(deltaMs) {
     if (this.status !== GameStatus.PLAYING) return;
+
+    // [1] Timer regressivo: zerou => fim de jogo.
+    this.elapsedMs = Math.min(this.elapsedMs + deltaMs, TIME_LIMIT_MS);
+    if (this.elapsedMs >= TIME_LIMIT_MS) {
+      this.endGame(EndReason.TIME_UP);
+      return;
+    }
+    if (!this.active) return;
+
+    // [2] Gravity: a velocidade depende do tempo já jogado.
     this.gravityElapsed += deltaMs;
-    while (this.gravityElapsed >= GRAVITY_MS && this.status === GameStatus.PLAYING) {
-      this.gravityElapsed -= GRAVITY_MS;
-      this.stepDown();
+    const interval = gravityIntervalAt(this.elapsedMs);
+    while (this.gravityElapsed >= interval) {
+      this.gravityElapsed -= interval;
+      if (!this.tryMove(0, 1)) {
+        this.gravityElapsed = 0; // encostou: quem decide agora é o lock delay
+        break;
+      }
+    }
+
+    // [3] Lock delay: só conta enquanto a peça está apoiada.
+    if (this.isGrounded()) {
+      this.lockElapsed += deltaMs;
+      if (this.lockElapsed >= LOCK_DELAY_MS) this.lockActive();
+    } else {
+      this.lockElapsed = 0;
     }
   }
 
   // ---------- Comandos do jogador ----------
   moveLeft() {
-    return this.tryMove(-1, 0);
+    return this.playerAction(() => this.tryMove(-1, 0));
   }
 
   moveRight() {
-    return this.tryMove(1, 0);
+    return this.playerAction(() => this.tryMove(1, 0));
   }
 
+  // Soft drop desce 1 linha. Encostado, não fixa na hora: o lock delay cuida disso.
   softDrop() {
     if (!this.canAct()) return false;
-    if (this.tryMove(0, 1)) {
-      this.score += SOFT_DROP_POINTS_PER_CELL;
-      this.gravityElapsed = 0; // o jogador já desceu a peça; reinicia o tick
-      return true;
-    }
-    this.lockActive(); // [1] sem lock delay na Sprint 1: encostou e desceu => fixa
-    return false;
+    if (!this.tryMove(0, 1)) return false;
+    this.score += SOFT_DROP_POINTS_PER_CELL;
+    this.gravityElapsed = 0; // o jogador já desceu a peça; reinicia o tick
+    return true;
   }
 
   hardDrop() {
@@ -94,16 +132,16 @@ export class GameEngine {
     while (this.tryMove(0, 1)) distance++;
     this.score += distance * HARD_DROP_POINTS_PER_CELL;
     this.emit('hardDrop', { cells: this.visibleCells(getCells(this.active)), distance });
-    this.lockActive();
+    this.lockActive(); // hard drop ignora o lock delay
     return distance;
   }
 
   rotateClockwise() {
-    return this.tryRotate(1);
+    return this.playerAction(() => this.tryRotate(1));
   }
 
   rotateCounterClockwise() {
-    return this.tryRotate(-1);
+    return this.playerAction(() => this.tryRotate(-1));
   }
 
   // ---------- Leitura para renderers (read-only) ----------
@@ -112,6 +150,10 @@ export class GameEngine {
       status: this.status,
       score: this.score,
       lines: this.lines,
+      combo: Math.max(this.combo, 0),
+      maxCombo: this.maxCombo,
+      remainingMs: this.remainingMs,
+      gravityMs: gravityIntervalAt(this.elapsedMs),
       nextType: this.nextType,
       board: this.board.slice(HIDDEN_ROWS).map((row) => [...row]),
       active: this.active
@@ -125,6 +167,22 @@ export class GameEngine {
     return this.status === GameStatus.PLAYING && this.active !== null;
   }
 
+  isGrounded() {
+    return this.active !== null && !isValidPosition(this.board, { ...this.active, y: this.active.y + 1 });
+  }
+
+  // [3] Movimento/rotação do jogador. Se der certo com a peça apoiada, reinicia o lock delay
+  // (no máximo MAX_LOCK_RESETS vezes; depois disso, a peça fixa quando o tempo acabar).
+  playerAction(action) {
+    if (!this.canAct()) return false;
+    const succeeded = action();
+    if (succeeded && this.isGrounded() && this.lockResets < MAX_LOCK_RESETS) {
+      this.lockElapsed = 0;
+      this.lockResets++;
+    }
+    return succeeded;
+  }
+
   spawn() {
     const type = this.nextType;
     this.nextType = this.nextPiece();
@@ -136,11 +194,13 @@ export class GameEngine {
     // Block out: a nova peça já nasce colidindo => fim de jogo (RF10).
     if (!isValidPosition(this.board, piece)) {
       this.active = null;
-      this.endGame('blockOut');
+      this.endGame(EndReason.BLOCK_OUT);
       return;
     }
     this.active = piece;
     this.gravityElapsed = 0;
+    this.resetLockState();
+    this.lowestY = piece.y;
   }
 
   tryMove(dx, dy) {
@@ -148,6 +208,12 @@ export class GameEngine {
     const moved = { ...this.active, x: this.active.x + dx, y: this.active.y + dy };
     if (!isValidPosition(this.board, moved)) return false;
     this.active = moved;
+    // [3] Chegou a uma linha mais baixa que antes: zera o contador de resets (Guideline).
+    if (moved.y > this.lowestY) {
+      this.lowestY = moved.y;
+      this.lockResets = 0;
+      this.lockElapsed = 0;
+    }
     return true;
   }
 
@@ -160,14 +226,14 @@ export class GameEngine {
       const candidate = { ...this.active, rotation: to, x: this.active.x + dx, y: this.active.y + dy };
       if (isValidPosition(this.board, candidate)) {
         this.active = candidate;
+        if (candidate.y > this.lowestY) {
+          this.lowestY = candidate.y;
+          this.lockResets = 0;
+        }
         return true;
       }
     }
     return false;
-  }
-
-  stepDown() {
-    if (!this.tryMove(0, 1)) this.lockActive(); // [1] gravity bloqueada => fixa
   }
 
   lockActive() {
@@ -178,27 +244,35 @@ export class GameEngine {
 
     // Lock out: a peça foi fixada inteira acima da área visível => fim de jogo.
     if (cells.every(({ y }) => y < HIDDEN_ROWS)) {
-      this.endGame('lockOut');
+      this.endGame(EndReason.LOCK_OUT);
       return;
     }
 
-    // Line clear instantâneo (decisão da Sprint 1). O efeito visual é do renderer.
+    // Line clear instantâneo. O efeito visual é do renderer.
     const { board, clearedRows } = clearFullLines(this.board);
     if (clearedRows.length > 0) {
+      this.combo++; // [4] limpou de novo => sequência continua
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.board = board;
       this.lines += clearedRows.length;
-      this.score += LINE_CLEAR_POINTS[clearedRows.length];
+      const points = lineClearScore(clearedRows.length, this.combo);
+      this.score += points;
       this.emit('linesCleared', {
         rows: clearedRows.map((y) => y - HIDDEN_ROWS).filter((y) => y >= 0),
         count: clearedRows.length,
+        combo: this.combo,
+        points,
       });
+    } else {
+      this.combo = -1; // [4] peça fixada sem limpar => sequência quebra
     }
     this.spawn();
   }
 
   endGame(reason) {
     this.status = GameStatus.GAME_OVER;
-    this.emit('gameOver', { score: this.score, lines: this.lines, reason });
+    this.active = null;
+    this.emit('gameOver', { score: this.score, lines: this.lines, maxCombo: this.maxCombo, reason });
   }
 
   // Converte y do tabuleiro completo para y da área visível e descarta o que está escondido.

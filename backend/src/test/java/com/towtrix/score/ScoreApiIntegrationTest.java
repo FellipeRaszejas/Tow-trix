@@ -49,13 +49,15 @@ class ScoreApiIntegrationTest {
 
     @Test
     void savesScoreAndReportsNewBest() throws Exception {
-        HttpResponse<String> response = post("/api/scores", "{\"score\": 1500, \"lines\": 12}");
+        HttpResponse<String> response = post("/api/scores", scoreJson(1500, 12, 3, "TIME_UP"));
 
         assertThat(response.statusCode()).isEqualTo(201);
         Map<String, Object> created = body(response);
         assertThat(created)
                 .containsEntry("score", 1500L)
                 .containsEntry("lines", 12L)
+                .containsEntry("maxCombo", 3L)
+                .containsEntry("endReason", "TIME_UP")
                 .containsEntry("bestScore", 1500L)
                 .containsEntry("newBest", true)
                 .containsKeys("id", "createdAt");
@@ -66,9 +68,9 @@ class ScoreApiIntegrationTest {
 
     @Test
     void lowerScoreDoesNotReplaceBest() throws Exception {
-        post("/api/scores", "{\"score\": 3000, \"lines\": 20}");
+        post("/api/scores", scoreJson(3000, 20, 0, "TIME_UP"));
 
-        Map<String, Object> second = body(post("/api/scores", "{\"score\": 800, \"lines\": 5}"));
+        Map<String, Object> second = body(post("/api/scores", scoreJson(800, 5, 0, "BLOCK_OUT")));
 
         assertThat(second).containsEntry("newBest", false).containsEntry("bestScore", 3000L);
         assertThat(body(get("/api/scores/best"))).containsEntry("bestScore", 3000L);
@@ -76,24 +78,55 @@ class ScoreApiIntegrationTest {
 
     @Test
     void tieWithBestIsNotNewBest() throws Exception {
-        post("/api/scores", "{\"score\": 500, \"lines\": 4}");
+        post("/api/scores", scoreJson(500, 4, 0, "TIME_UP"));
 
-        assertThat(body(post("/api/scores", "{\"score\": 500, \"lines\": 4}"))).containsEntry("newBest", false);
+        assertThat(body(post("/api/scores", scoreJson(500, 4, 0, "TIME_UP")))).containsEntry("newBest", false);
     }
 
     @Test
     void rejectsNegativeScoreWithProblemDetail() throws Exception {
-        assertBadRequest(post("/api/scores", "{\"score\": -1, \"lines\": 0}"));
+        HttpResponse<String> response = post("/api/scores", scoreJson(-1, 0, 0, "TIME_UP"));
+
+        assertBadRequest(response);
+        assertThat(body(response)).containsEntry("status", 400L).containsKey("errors");
+        assertThat(response.body()).contains("\"score\"");
     }
 
     @Test
     void rejectsScoreAboveLimit() throws Exception {
-        assertBadRequest(post("/api/scores", "{\"score\": 10000001, \"lines\": 0}"));
+        assertBadRequest(post("/api/scores", scoreJson(10_000_001, 0, 0, "TIME_UP")));
     }
 
     @Test
     void rejectsMissingField() throws Exception {
         assertBadRequest(post("/api/scores", "{\"score\": 100}"));
+    }
+
+    @Test
+    void rejectsMissingEndReason() throws Exception {
+        assertBadRequest(post("/api/scores", "{\"score\": 100, \"lines\": 1, \"maxCombo\": 0}"));
+    }
+
+    @Test
+    void rejectsUnknownEndReason() throws Exception {
+        assertBadRequest(post("/api/scores", scoreJson(100, 1, 0, "RAGE_QUIT")));
+    }
+
+    @Test
+    void rejectsComboImpossibleForLineCount() throws Exception {
+        // combo 4 exige pelo menos 5 linhas
+        HttpResponse<String> response = post("/api/scores", scoreJson(900, 4, 4, "TIME_UP"));
+
+        assertBadRequest(response);
+        // o ProblemDetail informa o campo e o motivo (ApiExceptionHandler)
+        assertThat(response.body())
+                .contains("comboConsistentWithLines")
+                .contains("maxCombo deve ser 0 ou menor que lines");
+    }
+
+    @Test
+    void acceptsHighestPossibleCombo() throws Exception {
+        assertThat(post("/api/scores", scoreJson(900, 5, 4, "LOCK_OUT")).statusCode()).isEqualTo(201);
     }
 
     @Test
@@ -127,6 +160,12 @@ class ScoreApiIntegrationTest {
     }
 
     // Normaliza números para Long: o parser pode devolver Integer ou Long conforme o tamanho do valor.
+    private static String scoreJson(long score, int lines, int maxCombo, String endReason) {
+        return """
+                {"score": %d, "lines": %d, "maxCombo": %d, "endReason": "%s"}
+                """.formatted(score, lines, maxCombo, endReason);
+    }
+
     private Map<String, Object> body(HttpResponse<String> response) {
         Map<String, Object> normalized = new java.util.LinkedHashMap<>();
         json.parseMap(response.body()).forEach((key, value) ->

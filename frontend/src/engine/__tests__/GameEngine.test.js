@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GameEngine } from '../GameEngine.js';
-import { GRAVITY_MS, GameStatus, HIDDEN_ROWS, TOTAL_ROWS } from '../constants.js';
+import {
+  EndReason,
+  GRAVITY_START_MS,
+  GameStatus,
+  HIDDEN_ROWS,
+  TOTAL_ROWS,
+} from '../constants.js';
 import { getCells } from '../tetrominoes.js';
 
 // Coloca uma peça conhecida como ativa (setup de teste, sem mocks).
@@ -38,12 +44,12 @@ describe('GameEngine', () => {
     expect(lowest).toBe(HIDDEN_ROWS);
   });
 
-  it('gravity desce a peça 1 linha a cada GRAVITY_MS', () => {
+  it('gravity desce a peça 1 linha por intervalo (~1 s no início da partida)', () => {
     engine.start();
     const y = engine.active.y;
-    engine.update(GRAVITY_MS - 1);
+    engine.update(GRAVITY_START_MS / 2);
     expect(engine.active.y).toBe(y);
-    engine.update(1);
+    engine.update(GRAVITY_START_MS / 2);
     expect(engine.active.y).toBe(y + 1);
   });
 
@@ -51,7 +57,7 @@ describe('GameEngine', () => {
     engine.start();
     const y = engine.active.y;
     engine.togglePause();
-    engine.update(GRAVITY_MS * 3);
+    engine.update(GRAVITY_START_MS * 3);
     expect(engine.active.y).toBe(y);
     expect(engine.getSnapshot().status).toBe(GameStatus.PAUSED);
     engine.togglePause();
@@ -132,7 +138,7 @@ describe('GameEngine', () => {
     engine.on('gameOver', (e) => events.push(e));
     engine.spawn();
     expect(engine.getSnapshot().status).toBe(GameStatus.GAME_OVER);
-    expect(events).toEqual([{ score: 0, lines: 0, reason: 'blockOut' }]);
+    expect(events).toEqual([{ score: 0, lines: 0, maxCombo: 0, reason: EndReason.BLOCK_OUT }]);
   });
 
   it('comandos são ignorados fora de PLAYING', () => {
@@ -146,7 +152,7 @@ describe('GameEngine', () => {
   it('start depois de GAME_OVER reinicia a partida', () => {
     engine.start();
     engine.score = 999;
-    engine.endGame('test');
+    engine.endGame(EndReason.TIME_UP);
     engine.start();
     expect(engine.score).toBe(0);
     expect(engine.getSnapshot().status).toBe(GameStatus.PLAYING);

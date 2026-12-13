@@ -18,12 +18,15 @@ public class ScoreService {
     @Transactional
     public ScoreResponse save(ScoreRequest request) {
         long previousBest = repository.findBestScore();
-        ScoreEntry saved = repository.save(new ScoreEntry(request.score(), request.lines()));
+        ScoreEntry saved = repository.save(
+                new ScoreEntry(request.score(), request.lines(), request.maxCombo(), request.endReason()));
         boolean newBest = saved.getScore() > previousBest;
         return new ScoreResponse(
                 saved.getId(),
                 saved.getScore(),
                 saved.getLines(),
+                saved.getMaxCombo(),
+                saved.getEndReason(),
                 saved.getCreatedAt(),
                 Math.max(previousBest, saved.getScore()),
                 newBest);

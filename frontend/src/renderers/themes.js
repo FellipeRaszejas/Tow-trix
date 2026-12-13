@@ -5,6 +5,7 @@ export const NEON_DARK = Object.freeze({
   gridLine: 'rgba(255, 255, 255, 0.05)',
   boardBorder: 'rgba(120, 200, 255, 0.35)',
   flash: '#ffffff',
+  accent: '#00f0ff',
   pieces: Object.freeze({
     I: '#00f0ff',
     O: '#ffe600',

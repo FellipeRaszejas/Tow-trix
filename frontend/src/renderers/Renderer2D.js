@@ -1,0 +1,103 @@
+import { BOARD_COLS, VISIBLE_ROWS } from '../engine/constants.js';
+import { drawMino } from './drawMino.js';
+import { NEON_DARK } from './themes.js';
+
+const LINE_FLASH_MS = 300;
+const DROP_GLOW_MS = 180;
+
+// Renderer 2D (Canvas). Consumidor passivo: só lê o snapshot do engine, nunca altera regras.
+export class Renderer2D {
+  constructor(canvas, theme = NEON_DARK) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.theme = theme;
+    this.cellSize = 24;
+    this.effects = []; // efeitos genéricos temporários (flash de linha, brilho de hard drop)
+  }
+
+  // Ajusta o canvas ao espaço disponível, respeitando o devicePixelRatio (tela nítida).
+  resize(maxWidth, maxHeight) {
+    this.cellSize = Math.max(8, Math.floor(Math.min(maxWidth / BOARD_COLS, maxHeight / VISIBLE_ROWS)));
+    const width = this.cellSize * BOARD_COLS;
+    const height = this.cellSize * VISIBLE_ROWS;
+    const dpr = window.devicePixelRatio || 1;
+    this.canvas.width = width * dpr;
+    this.canvas.height = height * dpr;
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // ---------- Efeitos (disparados pelos eventos do engine) ----------
+  flashRows(rows, now) {
+    this.effects.push({ kind: 'rows', rows, start: now, duration: LINE_FLASH_MS });
+  }
+
+  glowCells(cells, now) {
+    this.effects.push({ kind: 'cells', cells, start: now, duration: DROP_GLOW_MS });
+  }
+
+  // ---------- Desenho ----------
+  draw(snapshot, now) {
+    const { ctx, cellSize: size, theme } = this;
+    const width = size * BOARD_COLS;
+    const height = size * VISIBLE_ROWS;
+
+    ctx.fillStyle = theme.background;
+    ctx.fillRect(0, 0, width, height);
+    this.drawGrid(width, height);
+
+    snapshot.board.forEach((row, y) =>
+      row.forEach((type, x) => {
+        if (type) drawMino(ctx, x * size, y * size, size, theme.pieces[type]);
+      }),
+    );
+
+    if (snapshot.active) {
+      const color = theme.pieces[snapshot.active.type];
+      for (const { x, y } of snapshot.active.cells) drawMino(ctx, x * size, y * size, size, color);
+    }
+
+    this.drawEffects(now);
+  }
+
+  drawGrid(width, height) {
+    const { ctx, cellSize: size, theme } = this;
+    ctx.strokeStyle = theme.gridLine;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 1; x < BOARD_COLS; x++) {
+      ctx.moveTo(x * size + 0.5, 0);
+      ctx.lineTo(x * size + 0.5, height);
+    }
+    for (let y = 1; y < VISIBLE_ROWS; y++) {
+      ctx.moveTo(0, y * size + 0.5);
+      ctx.lineTo(width, y * size + 0.5);
+    }
+    ctx.stroke();
+  }
+
+  drawEffects(now) {
+    const { ctx, cellSize: size, theme } = this;
+    this.effects = this.effects.filter((effect) => now - effect.start < effect.duration);
+
+    for (const effect of this.effects) {
+      const alpha = 1 - (now - effect.start) / effect.duration; // some linearmente
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha) * 0.85;
+      ctx.fillStyle = theme.flash;
+      ctx.shadowColor = theme.flash;
+      ctx.shadowBlur = size;
+      if (effect.kind === 'rows') {
+        for (const y of effect.rows) ctx.fillRect(0, y * size, size * BOARD_COLS, size);
+      } else {
+        for (const { x, y } of effect.cells) ctx.fillRect(x * size, y * size, size, size);
+      }
+      ctx.restore();
+    }
+  }
+
+  dispose() {
+    this.effects = [];
+  }
+}

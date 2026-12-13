@@ -1,0 +1,24 @@
+# PostgreSQL local para desenvolvimento e testes.
+# Subir:  docker compose up -d     Parar: docker compose down     Apagar dados: docker compose down -v
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: towtrix-postgres
+    environment:
+      POSTGRES_USER: towtrix
+      POSTGRES_PASSWORD: towtrix
+      POSTGRES_DB: towtrix
+    ports:
+      - "5432:5432"
+    volumes:
+      - towtrix-data:/var/lib/postgresql/data
+      # Scripts rodam só na 1ª criação do volume: cria o banco de testes towtrix_test.
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U towtrix -d towtrix"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  towtrix-data:

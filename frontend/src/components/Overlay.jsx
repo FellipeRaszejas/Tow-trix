@@ -1,0 +1,45 @@
+import { GameStatus } from '../engine/constants.js';
+
+function SaveStatus({ best }) {
+  if (best.status === 'saving') return <p className="muted">Salvando score…</p>;
+  if (best.status === 'error') return <p className="error">Não foi possível salvar: {best.error}</p>;
+  if (best.lastResult?.newBest) return <p className="highlight">Novo recorde!</p>;
+  if (best.lastResult) return <p className="muted">Score salvo.</p>;
+  return null;
+}
+
+export function Overlay({ status, score, best }) {
+  if (status === GameStatus.PLAYING) return null;
+
+  return (
+    <div className="overlay" role="dialog" aria-live="polite">
+      {status === GameStatus.READY && (
+        <>
+          <h2>TOW-TRIX</h2>
+          <p>Pressione <kbd>Enter</kbd> para jogar</p>
+        </>
+      )}
+      {status === GameStatus.PAUSED && (
+        <>
+          <h2>Pausado</h2>
+          <p><kbd>P</kbd> ou <kbd>Esc</kbd> para continuar</p>
+        </>
+      )}
+      {status === GameStatus.GAME_OVER && (
+        <>
+          <h2>Game Over</h2>
+          <p className="final-score">{score.toLocaleString('pt-BR')} pts</p>
+          <SaveStatus best={best} />
+          <p><kbd>Enter</kbd> para jogar de novo</p>
+        </>
+      )}
+      <ul className="controls">
+        <li><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd> mover</li>
+        <li><kbd>↓</kbd> / <kbd>S</kbd> soft drop</li>
+        <li><kbd>↑</kbd> / <kbd>W</kbd> girar ↻ · <kbd>Z</kbd> girar ↺</li>
+        <li><kbd>Espaço</kbd> hard drop</li>
+        <li><kbd>P</kbd> / <kbd>Esc</kbd> pausa</li>
+      </ul>
+    </div>
+  );
+}

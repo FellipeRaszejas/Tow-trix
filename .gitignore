@@ -1,0 +1,20 @@
+# Node / Vite
+node_modules/
+dist/
+*.local
+.env
+
+# Java / Maven
+backend/target/
+*.class
+
+# IDEs e SO
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

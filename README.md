@@ -1,0 +1,136 @@
+# Tow-trix
+
+Tetris "time attack" com visual neon (2D agora, 3D em sprint futura).
+
+- **frontend/**: React 19 + Vite (JavaScript). O engine do jogo é JS puro, sem React.
+- **backend/**: Java 21 + Spring Boot 4.2 + Spring Data JPA + Flyway. Faz a API de scores.
+- **database/** e **docker-compose.yml**: PostgreSQL local para desenvolvimento e testes.
+
+```
+Tow-trix/
+├── docker-compose.yml          # PostgreSQL 17 local
+├── database/init/              # cria o banco de testes na 1ª subida
+├── backend/
+│   ├── pom.xml
+│   └── src/
+│       ├── main/java/com/towtrix/
+│       │   ├── TowTrixApplication.java
+│       │   ├── config/         # CORS
+│       │   └── score/          # entidade, repository, service, controller, DTOs
+│       ├── main/resources/
+│       │   ├── application.properties
+│       │   └── db/migration/   # migrações Flyway (V1__...)
+│       └── test/               # integração com HTTP real + PostgreSQL real
+└── frontend/
+    ├── vite.config.js          # proxy /api -> localhost:8080
+    └── src/
+        ├── engine/             # regras do jogo (board, peças, SRS, 7-bag, GameEngine) + testes
+        ├── renderers/          # Renderer2D (canvas), temas, desenho do mino
+        ├── input/              # teclado
+        ├── api/                # cliente HTTP da API de scores
+        ├── hooks/              # useGame (loop), useBestScore (API)
+        └── components/         # HUD, overlay, prévia da próxima peça
+```
+
+## Pré-requisitos
+
+| Ferramenta | Versão | Conferir com |
+|---|---|---|
+| Node.js | 20.19+ ou 22.12+ | `node -v` |
+| JDK | 21 | `java -version` |
+| Maven | 3.9+ | `mvn -v` |
+| Docker Desktop | qualquer recente | `docker -v` |
+
+Sem Docker, instale o PostgreSQL no Windows e rode como superusuário:
+
+```sql
+CREATE USER towtrix WITH PASSWORD 'towtrix';
+CREATE DATABASE towtrix OWNER towtrix;
+CREATE DATABASE towtrix_test OWNER towtrix;
+```
+
+## Rodar local (3 terminais)
+
+```bash
+# 1) Banco
+docker compose up -d
+
+# 2) Backend (porta 8080). O Flyway cria as tabelas sozinho.
+cd backend
+mvn spring-boot:run
+
+# 3) Frontend (porta 5173)
+cd frontend
+npm install
+npm run dev
+```
+
+Abra http://localhost:5173 e pressione **Enter**.
+
+## Testes
+
+```bash
+cd frontend && npm test     # engine: Vitest
+cd backend && mvn test      # API: precisa do PostgreSQL rodando (usa o banco towtrix_test)
+```
+
+Nenhum teste usa mock. O backend sobe um servidor HTTP de verdade, numa porta aleatória, e grava no PostgreSQL. O engine é determinístico por seed, então os testes do frontend não precisam de mock.
+
+## API
+
+| Método | Rota | Corpo | Resposta |
+|---|---|---|---|
+| `GET` | `/api/scores/best` | | `200 { "bestScore": 3000 }` |
+| `POST` | `/api/scores` | `{ "score": 1500, "lines": 12 }` | `201 { id, score, lines, createdAt, bestScore, newBest }` |
+
+Erros de validação respondem `400` no formato ProblemDetail (RFC 9457, `application/problem+json`).
+Limites aceitos: `score` de 0 a 10.000.000 e `lines` de 0 a 100.000.
+
+## Variáveis de ambiente
+
+| Onde | Variável | Padrão local |
+|---|---|---|
+| backend | `DB_URL` | `jdbc:postgresql://localhost:5432/towtrix` |
+| backend | `DB_USERNAME` / `DB_PASSWORD` | `towtrix` / `towtrix` |
+| backend | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173` |
+| backend | `PORT` | `8080` (o Render define sozinho) |
+| backend (testes) | `TEST_DB_URL` | `jdbc:postgresql://localhost:5432/towtrix_test` |
+| frontend | `VITE_API_URL` | vazio (em dev o Vite faz proxy) |
+
+## Controles (Sprint 1)
+
+| Tecla | Ação |
+|---|---|
+| ← → / A D | mover |
+| ↓ / S | soft drop (+1 ponto por célula) |
+| ↑ / W | girar no sentido horário |
+| Z | girar no sentido anti-horário |
+| Espaço | hard drop (+2 pontos por célula) |
+| P / Esc | pausa |
+| Enter | iniciar / jogar de novo |
+
+## Decisões registradas
+
+- Tabuleiro de 10x15 visível, com 2 linhas escondidas acima (spawn zone).
+- Rotação SRS com wall kicks, randomizer 7-bag e RNG com seed (o engine é determinístico).
+- Pontos por linhas: Single 100, Double 300, Triple 500, Tetris 800.
+- Line clear instantâneo, com flash branco genérico (a animação de 3 s do documento foi removida).
+- Sem ranking e sem anti-cheat. O backend guarda as partidas e informa o maior score.
+- Spring Boot 4.2 em vez de 3.x, porque o 3.5 saiu do suporte gratuito em 30/06/2026.
+- Flyway em vez de `schema.sql`: as migrações ficam versionadas e o Hibernate só valida o schema.
+- O backend é organizado por feature (`score/`), não por camada.
+- Deploy: frontend na Vercel e backend + PostgreSQL no Render (sprint de deploy).
+
+## Sprints
+
+| # | Entrega | Status |
+|---|---|---|
+| 1 | Engine base (board, peças, SRS, 7-bag, gravity, hard/soft drop, line clear), Renderer2D, prévia da próxima peça, API de scores + recorde no HUD | ✅ |
+| 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms | |
+| 3 | Hold, ghost piece, fila de 3 peças | |
+| 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F) | |
+| 5 | Temas (Cyber, Minimal), suporte a daltonismo, partículas | |
+| 6 | Áudio (BGM/SFX sintetizados, volumes separados) | |
+| 7 | Renderer3D, troca 2D/3D em tempo real e fallback | |
+| 8 | Mobile: layout responsivo, gestos e botões | |
+| 9 | Deploy: Vercel + Render + CI no GitHub Actions | |

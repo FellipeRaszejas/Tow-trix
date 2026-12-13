@@ -1,0 +1,184 @@
+:root {
+  --bg: #05050a;
+  --panel: rgba(16, 16, 32, 0.75);
+  --text: #e8f4ff;
+  --muted: #7d8aa6;
+  --accent: #00f0ff;
+  --accent-2: #b44cff;
+  --danger: #ff2d55;
+  --radius: 12px;
+  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at 50% 20%, #12122a 0%, var(--bg) 70%);
+}
+
+.app {
+  display: grid;
+  grid-template-columns: minmax(140px, 200px) auto minmax(140px, 200px);
+  justify-content: center;
+  gap: 24px;
+  padding: 24px;
+  height: 100vh;
+}
+
+.panel {
+  align-self: start;
+  background: var(--panel);
+  border: 1px solid rgba(0, 240, 255, 0.25);
+  border-radius: var(--radius);
+  padding: 16px;
+  box-shadow: 0 0 24px rgba(0, 240, 255, 0.08);
+}
+
+.panel-title {
+  margin: 0 0 12px;
+  font-size: 0.8rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud {
+  margin: 0;
+  display: grid;
+  gap: 16px;
+}
+
+.hud dt {
+  font-size: 0.75rem;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.hud dd {
+  margin: 4px 0 0;
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px var(--accent);
+}
+
+.board-area {
+  /* altura total menos padding: o renderer calcula o tamanho da célula a partir daqui */
+  height: calc(100vh - 48px);
+  width: min(60vw, calc((100vh - 48px) * 10 / 15));
+  display: flex;
+  justify-content: center;
+}
+
+.board-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.board-canvas {
+  display: block;
+  border: 1px solid rgba(120, 200, 255, 0.35);
+  border-radius: 4px;
+  box-shadow: 0 0 32px rgba(0, 240, 255, 0.15);
+}
+
+.next-canvas {
+  display: block;
+  margin: 0 auto;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  background: rgba(5, 5, 10, 0.78);
+  backdrop-filter: blur(3px);
+}
+
+.overlay h2 {
+  margin: 0 0 8px;
+  font-size: 2rem;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  text-shadow: 0 0 12px var(--accent), 0 0 24px var(--accent-2);
+}
+
+.final-score {
+  font-size: 1.5rem;
+  margin: 0 0 8px;
+}
+
+.controls {
+  list-style: none;
+  padding: 0;
+  margin: 24px 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.9;
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  padding: 0 6px;
+  margin: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-family: inherit;
+  font-size: 0.8em;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.error {
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.highlight {
+  color: #ffe600;
+  text-shadow: 0 0 8px #ffe600;
+}
+
+button {
+  margin-top: 4px;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+/* Layout mobile completo entra na sprint de responsividade/touch */
+@media (max-width: 720px) {
+  .app {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .board-area {
+    width: 100%;
+    height: 70vh;
+  }
+}

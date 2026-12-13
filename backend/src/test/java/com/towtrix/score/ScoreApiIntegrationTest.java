@@ -129,6 +129,58 @@ class ScoreApiIntegrationTest {
         assertThat(post("/api/scores", scoreJson(900, 5, 4, "LOCK_OUT")).statusCode()).isEqualTo(201);
     }
 
+    // ---------- Sprint 3: estatísticas da partida ----------
+
+    @Test
+    void savesMatchStats() throws Exception {
+        Map<String, Object> created = body(post("/api/scores", scoreJson(2000, 10, 1, "TIME_UP", 40, 3, 120_000)));
+
+        assertThat(created)
+                .containsEntry("piecesPlaced", 40L)
+                .containsEntry("holdsUsed", 3L)
+                .containsEntry("durationMs", 120_000L);
+    }
+
+    @Test
+    void acceptsMinimumPiecesForLines() throws Exception {
+        // 10 linhas = 100 células = 25 peças (4 minos cada)
+        assertThat(post("/api/scores", scoreJson(1000, 10, 0, "TIME_UP", 25, 0, 90_000)).statusCode())
+                .isEqualTo(201);
+    }
+
+    @Test
+    void rejectsMoreLinesThanPiecesAllow() throws Exception {
+        HttpResponse<String> response = post("/api/scores", scoreJson(1000, 10, 0, "TIME_UP", 24, 0, 90_000));
+
+        assertBadRequest(response);
+        assertThat(response.body()).contains("linesConsistentWithPieces");
+    }
+
+    @Test
+    void acceptsHoldOnLastActivePiece() throws Exception {
+        assertThat(post("/api/scores", scoreJson(0, 0, 0, "BLOCK_OUT", 5, 6, 30_000)).statusCode())
+                .isEqualTo(201);
+    }
+
+    @Test
+    void rejectsMoreHoldsThanPieces() throws Exception {
+        HttpResponse<String> response = post("/api/scores", scoreJson(0, 0, 0, "BLOCK_OUT", 5, 7, 30_000));
+
+        assertBadRequest(response);
+        assertThat(response.body()).contains("holdsConsistentWithPieces");
+    }
+
+    @Test
+    void rejectsDurationLongerThanMatch() throws Exception {
+        assertBadRequest(post("/api/scores", scoreJson(100, 1, 0, "TIME_UP", 10, 0, 120_001)));
+    }
+
+    @Test
+    void rejectsMissingStats() throws Exception {
+        assertBadRequest(post("/api/scores",
+                "{\"score\": 100, \"lines\": 1, \"maxCombo\": 0, \"endReason\": \"TIME_UP\"}"));
+    }
+
     @Test
     void rejectsMalformedJson() throws Exception {
         assertBadRequest(post("/api/scores", "{score:"));
@@ -159,13 +211,20 @@ class ScoreApiIntegrationTest {
         assertThat(repository.count()).isZero();
     }
 
-    // Normaliza números para Long: o parser pode devolver Integer ou Long conforme o tamanho do valor.
+    /** Partida válida: as estatísticas são geradas coerentes com as linhas (10 linhas exigem 25 peças). */
     private static String scoreJson(long score, int lines, int maxCombo, String endReason) {
-        return """
-                {"score": %d, "lines": %d, "maxCombo": %d, "endReason": "%s"}
-                """.formatted(score, lines, maxCombo, endReason);
+        return scoreJson(score, lines, maxCombo, endReason, lines * 3 + 10, 0, 60_000);
     }
 
+    private static String scoreJson(long score, int lines, int maxCombo, String endReason,
+                                    int piecesPlaced, int holdsUsed, int durationMs) {
+        return """
+                {"score": %d, "lines": %d, "maxCombo": %d, "endReason": "%s",
+                 "piecesPlaced": %d, "holdsUsed": %d, "durationMs": %d}
+                """.formatted(score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs);
+    }
+
+    // Normaliza números para Long: o parser pode devolver Integer ou Long conforme o tamanho do valor.
     private Map<String, Object> body(HttpResponse<String> response) {
         Map<String, Object> normalized = new java.util.LinkedHashMap<>();
         json.parseMap(response.body()).forEach((key, value) ->

@@ -60,12 +60,30 @@ export class Renderer2D {
       }),
     );
 
+    // [8] Ghost piece: só o contorno, desenhado antes da peça ativa (que fica por cima).
+    if (snapshot.ghost) {
+      const color = theme.pieces[snapshot.ghost.type];
+      for (const { x, y } of snapshot.ghost.cells) this.drawGhostCell(x * size, y * size, color);
+    }
+
     if (snapshot.active) {
       const color = theme.pieces[snapshot.active.type];
       for (const { x, y } of snapshot.active.cells) drawMino(ctx, x * size, y * size, size, color);
     }
 
     this.drawEffects(now);
+  }
+
+  drawGhostCell(px, py, color) {
+    const { ctx, cellSize: size } = this;
+    const inset = Math.max(2, size * 0.12);
+    ctx.save();
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1, size * 0.06);
+    ctx.setLineDash([size * 0.18, size * 0.1]);
+    ctx.strokeRect(px + inset, py + inset, size - inset * 2, size - inset * 2);
+    ctx.restore();
   }
 
   drawGrid(width, height) {

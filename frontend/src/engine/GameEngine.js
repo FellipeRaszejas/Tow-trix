@@ -6,6 +6,7 @@ import {
   HIDDEN_ROWS,
   LOCK_DELAY_MS,
   MAX_LOCK_RESETS,
+  NEXT_QUEUE_SIZE,
   SOFT_DROP_POINTS_PER_CELL,
   TIME_LIMIT_MS,
 } from './constants.js';
@@ -39,8 +40,15 @@ export class GameEngine {
   reset() {
     this.board = createBoard();
     this.nextPiece = createBag(createRng(this.seed));
-    this.nextType = this.nextPiece();
+    // [5] Fila de próximas peças: sempre com NEXT_QUEUE_SIZE itens, abastecida pelo 7-bag.
+    this.nextQueue = Array.from({ length: NEXT_QUEUE_SIZE }, () => this.nextPiece());
     this.active = null;
+    // [6] Hold: tipo guardado e se a troca ainda é permitida para a peça atual (1 por peça fixada).
+    this.holdType = null;
+    this.canHold = true;
+    // [7] Estatísticas da partida (enviadas ao backend).
+    this.piecesPlaced = 0;
+    this.holdsUsed = 0;
     this.score = 0;
     this.lines = 0;
     this.elapsedMs = 0; // [1] tempo jogado (pausa não conta)
@@ -144,6 +152,20 @@ export class GameEngine {
     return this.playerAction(() => this.tryRotate(-1));
   }
 
+  // [6] Hold (RF04): guarda a peça atual. Se já havia uma guardada, troca as duas.
+  // Só 1 vez por peça: libera de novo quando uma peça é fixada.
+  hold() {
+    if (!this.canAct() || !this.canHold) return false;
+    const current = this.active.type;
+    const fromHold = this.holdType;
+    this.holdType = current;
+    this.canHold = false;
+    this.holdsUsed++;
+    this.emit('hold', { type: current });
+    this.spawn(fromHold ?? this.takeFromQueue());
+    return true;
+  }
+
   // ---------- Leitura para renderers (read-only) ----------
   getSnapshot() {
     return {
@@ -154,12 +176,27 @@ export class GameEngine {
       maxCombo: this.maxCombo,
       remainingMs: this.remainingMs,
       gravityMs: gravityIntervalAt(this.elapsedMs),
-      nextType: this.nextType,
+      nextQueue: [...this.nextQueue],
+      holdType: this.holdType,
+      canHold: this.canHold,
+      piecesPlaced: this.piecesPlaced,
+      holdsUsed: this.holdsUsed,
       board: this.board.slice(HIDDEN_ROWS).map((row) => [...row]),
       active: this.active
         ? { type: this.active.type, cells: this.visibleCells(getCells(this.active)) }
         : null,
+      ghost: this.active ? { type: this.active.type, cells: this.visibleCells(getCells(this.ghostPiece())) } : null,
     };
+  }
+
+  // [8] Ghost piece (RF05): onde a peça ativa pararia num hard drop agora.
+  ghostPiece() {
+    let ghost = this.active;
+    for (;;) {
+      const below = { ...ghost, y: ghost.y + 1 };
+      if (!isValidPosition(this.board, below)) return ghost;
+      ghost = below;
+    }
   }
 
   // ---------- Regras internas ----------
@@ -183,9 +220,15 @@ export class GameEngine {
     return succeeded;
   }
 
-  spawn() {
-    const type = this.nextType;
-    this.nextType = this.nextPiece();
+  // [5] Tira a 1ª peça da fila e repõe no final.
+  takeFromQueue() {
+    const type = this.nextQueue.shift();
+    this.nextQueue.push(this.nextPiece());
+    return type;
+  }
+
+  // type opcional: o hold passa a peça que estava guardada; sem type, vem da fila.
+  spawn(type = this.takeFromQueue()) {
     const width = getShape(type, 0)[0].length;
     // y = HIDDEN_ROWS - 1: a parte de baixo da peça já aparece na 1ª linha visível,
     // e a de cima fica na spawn zone escondida.
@@ -241,6 +284,8 @@ export class GameEngine {
     const cells = getCells(piece);
     this.board = lockPiece(this.board, piece);
     this.active = null;
+    this.piecesPlaced++; // [7]
+    this.canHold = true; // [6] peça fixada libera o hold para a próxima
 
     // Lock out: a peça foi fixada inteira acima da área visível => fim de jogo.
     if (cells.every(({ y }) => y < HIDDEN_ROWS)) {
@@ -272,7 +317,15 @@ export class GameEngine {
   endGame(reason) {
     this.status = GameStatus.GAME_OVER;
     this.active = null;
-    this.emit('gameOver', { score: this.score, lines: this.lines, maxCombo: this.maxCombo, reason });
+    this.emit('gameOver', {
+      score: this.score,
+      lines: this.lines,
+      maxCombo: this.maxCombo,
+      piecesPlaced: this.piecesPlaced, // [7]
+      holdsUsed: this.holdsUsed,
+      durationMs: Math.round(this.elapsedMs),
+      reason,
+    });
   }
 
   // Converte y do tabuleiro completo para y da área visível e descarta o que está escondido.

@@ -39,11 +39,14 @@ export function getBestScore() {
 /**
  * endReason usa os mesmos nomes do backend: 'TIME_UP' | 'BLOCK_OUT' | 'LOCK_OUT'.
  * @returns {Promise<{ id: number, score: number, lines: number, maxCombo: number, endReason: string,
+ *   piecesPlaced: number, holdsUsed: number, durationMs: number,
  *   createdAt: string, bestScore: number, newBest: boolean }>}
  */
-export function submitScore({ score, lines, maxCombo, endReason }) {
+export function submitScore(match) {
+  const { score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs } = match;
   return request('/api/scores', {
     method: 'POST',
-    body: JSON.stringify({ score, lines, maxCombo, endReason }),
+    // Monta o corpo campo a campo: só vai para a API o que o contrato define.
+    body: JSON.stringify({ score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs }),
   });
 }

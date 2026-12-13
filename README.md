@@ -29,7 +29,7 @@ Tow-trix/
         ├── input/              # teclado
         ├── api/                # cliente HTTP da API de scores
         ├── hooks/              # useGame (loop), useBestScore (API)
-        └── components/         # HUD, overlay, prévia da próxima peça
+        └── components/         # HUD, overlay, prévia de peça (fila e hold)
 ```
 
 ## Pré-requisitos
@@ -81,7 +81,14 @@ Nenhum teste usa mock. O backend sobe um servidor HTTP de verdade, numa porta al
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
 | `GET` | `/api/scores/best` | | `200 { "bestScore": 3000 }` |
-| `POST` | `/api/scores` | `{ "score": 1500, "lines": 12, "maxCombo": 3, "endReason": "TIME_UP" }` | `201 { id, score, lines, maxCombo, endReason, createdAt, bestScore, newBest }` |
+| `POST` | `/api/scores` | ver abaixo | `201 { id, score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs, createdAt, bestScore, newBest }` |
+
+Corpo do `POST /api/scores`:
+
+```json
+{ "score": 1500, "lines": 12, "maxCombo": 3, "endReason": "TIME_UP",
+  "piecesPlaced": 46, "holdsUsed": 4, "durationMs": 120000 }
+```
 
 `endReason`: `TIME_UP` (o tempo acabou), `BLOCK_OUT` (a peça nova não coube) ou `LOCK_OUT` (a peça travou acima do tabuleiro).
 
@@ -92,7 +99,12 @@ Erros de validação respondem `400` no formato ProblemDetail (RFC 9457, `applic
   "errors": { "comboConsistentWithLines": "maxCombo deve ser 0 ou menor que lines" } }
 ```
 
-Limites aceitos: `score` de 0 a 10.000.000, `lines` e `maxCombo` de 0 a 100.000. Além disso, `maxCombo` precisa ser 0 ou menor que `lines`, porque o combo n exige n + 1 limpezas seguidas.
+Limites aceitos: `score` de 0 a 10.000.000; `lines`, `maxCombo`, `piecesPlaced` e `holdsUsed` de 0 a 100.000; `durationMs` de 0 a 120.000.
+
+Regras cruzadas (barram números impossíveis):
+- `maxCombo` precisa ser 0 ou menor que `lines` (o combo n exige n + 1 limpezas seguidas).
+- `lines × 10 ≤ piecesPlaced × 4`: cada linha consome 10 células e cada peça traz 4.
+- `holdsUsed ≤ piecesPlaced + 1`: é 1 hold por peça fixada, e a peça que estava em jogo no fim também pode ter usado o hold.
 
 ## Variáveis de ambiente
 
@@ -114,6 +126,7 @@ Limites aceitos: `score` de 0 a 10.000.000, `lines` e `maxCombo` de 0 a 100.000.
 | ↑ / W | girar no sentido horário |
 | Z | girar no sentido anti-horário |
 | Espaço | hard drop (+2 pontos por célula) |
+| C / Shift | hold (1 vez por peça) |
 | P / Esc | pausa |
 | Enter | iniciar / jogar de novo |
 
@@ -126,6 +139,9 @@ Limites aceitos: `score` de 0 a 10.000.000, `lines` e `maxCombo` de 0 a 100.000.
 - Partida de 120 s. A gravity cai de 1000 ms para 100 ms por linha, de forma linear com o tempo. A pausa congela o timer.
 - Lock delay de 500 ms, reiniciado a cada movimento ou rotação bem-sucedidos com a peça apoiada (até 15 vezes). O contador de resets volta a zero quando a peça desce a uma linha nova. O soft drop não fixa a peça; o hard drop fixa na hora.
 - Combo: cada limpeza seguida soma +50 × n (a 1ª limpeza é n = 0). Uma peça fixada sem limpar quebra o combo.
+- Fila de 3 peças vindas do 7-bag. O hold pode ser usado 1 vez por peça e volta a valer quando uma peça é fixada; a peça que sai do hold nasce na posição e rotação de spawn. O ghost piece aparece como contorno tracejado onde o hard drop deixaria a peça.
+- Ao terminar, a partida envia ao backend também `piecesPlaced`, `holdsUsed` e `durationMs`. A tela de game over mostra o PPS (peças por segundo).
+- Segurar uma tecla só repete movimento e soft drop. Hard drop, hold, rotação e pausa valem 1 vez por toque.
 - Sem ranking e sem anti-cheat. O backend guarda as partidas e informa o maior score.
 - Spring Boot 4.2 em vez de 3.x, porque o 3.5 saiu do suporte gratuito em 30/06/2026.
 - Flyway em vez de `schema.sql`: as migrações ficam versionadas e o Hibernate só valida o schema.
@@ -138,7 +154,7 @@ Limites aceitos: `score` de 0 a 10.000.000, `lines` e `maxCombo` de 0 a 100.000.
 |---|---|---|
 | 1 | Engine base (board, peças, SRS, 7-bag, gravity, hard/soft drop, line clear), Renderer2D, prévia da próxima peça, API de scores + recorde no HUD | ✅ |
 | 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms; API salva `maxCombo` e `endReason` (migração V2) e devolve erros por campo | ✅ |
-| 3 | Hold, ghost piece, fila de 3 peças | |
+| 3 | Hold, ghost piece, fila de 3 peças; API salva estatísticas da partida (migração V3) com regras cruzadas | ✅ |
 | 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F) | |
 | 5 | Temas (Cyber, Minimal), suporte a daltonismo, partículas | |
 | 6 | Áudio (BGM/SFX sintetizados, volumes separados) | |

@@ -27,7 +27,8 @@ describe('GameEngine', () => {
     const snap = engine.getSnapshot();
     expect(snap.status).toBe(GameStatus.PLAYING);
     expect(engine.active).not.toBeNull();
-    expect(snap.nextType).toMatch(/^[IOTSZJL]$/);
+    expect(snap.nextQueue).toHaveLength(3);
+    snap.nextQueue.forEach((type) => expect(type).toMatch(/^[IOTSZJL]$/));
   });
 
   it('mesma seed gera a mesma ordem de peças', () => {
@@ -35,7 +36,7 @@ describe('GameEngine', () => {
     engine.start();
     other.start();
     expect(engine.active.type).toBe(other.active.type);
-    expect(engine.nextType).toBe(other.nextType);
+    expect(engine.nextQueue).toEqual(other.nextQueue);
   });
 
   it('peça nasce com a parte de baixo na primeira linha visível', () => {
@@ -138,7 +139,9 @@ describe('GameEngine', () => {
     engine.on('gameOver', (e) => events.push(e));
     engine.spawn();
     expect(engine.getSnapshot().status).toBe(GameStatus.GAME_OVER);
-    expect(events).toEqual([{ score: 0, lines: 0, maxCombo: 0, reason: EndReason.BLOCK_OUT }]);
+    expect(events).toEqual([
+      { score: 0, lines: 0, maxCombo: 0, piecesPlaced: 0, holdsUsed: 0, durationMs: 0, reason: EndReason.BLOCK_OUT },
+    ]);
   });
 
   it('comandos são ignorados fora de PLAYING', () => {

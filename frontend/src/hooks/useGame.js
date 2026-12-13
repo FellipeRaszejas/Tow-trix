@@ -5,6 +5,7 @@ import { actionForKey } from '../input/keyboard.js';
 
 const STEP_MS = 1000 / 60; // lógica a 60 passos/s, independente do FPS da tela (RNF01)
 const MAX_FRAME_MS = 250; // evita "espiral da morte" ao voltar de uma aba inativa
+const REPEATABLE_ACTIONS = new Set(['moveLeft', 'moveRight', 'softDrop']);
 
 // Só valores que o React precisa mostrar. O tempo vai em segundos inteiros (arredondado para cima),
 // assim o HUD re-renderiza 1x por segundo, e não a cada frame.
@@ -16,7 +17,10 @@ function hudFrom(snapshot) {
     combo: snapshot.combo,
     maxCombo: snapshot.maxCombo,
     secondsLeft: Math.ceil(snapshot.remainingMs / 1000),
-    nextType: snapshot.nextType,
+    // Fila e hold como string/primitivos: comparação barata com !== (array novo a cada frame seria sempre "diferente").
+    nextQueue: snapshot.nextQueue.join(''),
+    holdType: snapshot.holdType,
+    canHold: snapshot.canHold,
   };
 }
 
@@ -85,6 +89,9 @@ export function useGame(canvasRef, { onGameOver } = {}) {
       const action = actionForKey(event.code);
       if (!action) return;
       event.preventDefault(); // impede espaço/setas de rolarem a página
+      // Tecla segurada gera keydown repetido. Só movimento e soft drop repetem;
+      // hard drop, hold, rotação e pausa valem 1x por toque. (DAS/ARR próprios vêm na sprint de input.)
+      if (event.repeat && !REPEATABLE_ACTIONS.has(action)) return;
       if (action === 'start') engine.start({ seed: Date.now() });
       else engine[action]();
     };

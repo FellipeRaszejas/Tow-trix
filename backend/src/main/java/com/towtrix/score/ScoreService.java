@@ -19,7 +19,14 @@ public class ScoreService {
     public ScoreResponse save(ScoreRequest request) {
         long previousBest = repository.findBestScore();
         ScoreEntry saved = repository.save(
-                new ScoreEntry(request.score(), request.lines(), request.maxCombo(), request.endReason()));
+                new ScoreEntry(
+                        request.score(),
+                        request.lines(),
+                        request.maxCombo(),
+                        request.endReason(),
+                        request.piecesPlaced(),
+                        request.holdsUsed(),
+                        request.durationMs()));
         boolean newBest = saved.getScore() > previousBest;
         return new ScoreResponse(
                 saved.getId(),
@@ -27,6 +34,9 @@ public class ScoreService {
                 saved.getLines(),
                 saved.getMaxCombo(),
                 saved.getEndReason(),
+                saved.getPiecesPlaced(),
+                saved.getHoldsUsed(),
+                saved.getDurationMs(),
                 saved.getCreatedAt(),
                 Math.max(previousBest, saved.getScore()),
                 newBest);

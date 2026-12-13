@@ -14,7 +14,13 @@ function SaveStatus({ best }) {
   return null;
 }
 
-export function Overlay({ hud, endReason, best }) {
+// PPS (pieces per second): peças fixadas por segundo de partida. Métrica de velocidade do Tetris competitivo.
+function piecesPerSecond({ piecesPlaced, durationMs }) {
+  if (!durationMs) return '0.00';
+  return (piecesPlaced / (durationMs / 1000)).toFixed(2);
+}
+
+export function Overlay({ hud, lastMatch, best }) {
   if (hud.status === GameStatus.PLAYING) return null;
 
   return (
@@ -35,11 +41,16 @@ export function Overlay({ hud, endReason, best }) {
       {hud.status === GameStatus.GAME_OVER && (
         <>
           <h2>Game Over</h2>
-          {endReason && <p className="muted">{END_REASON_TEXT[endReason]}</p>}
+          {lastMatch && <p className="muted">{END_REASON_TEXT[lastMatch.endReason]}</p>}
           <p className="final-score">{hud.score.toLocaleString('pt-BR')} pts</p>
           <p className="muted">
             {hud.lines} linhas · combo máximo ×{hud.maxCombo}
           </p>
+          {lastMatch && (
+            <p className="muted">
+              {lastMatch.piecesPlaced} peças · {piecesPerSecond(lastMatch)} PPS · {lastMatch.holdsUsed} holds
+            </p>
+          )}
           <SaveStatus best={best} />
           <p><kbd>Enter</kbd> para jogar de novo</p>
         </>
@@ -49,6 +60,7 @@ export function Overlay({ hud, endReason, best }) {
         <li><kbd>↓</kbd> / <kbd>S</kbd> soft drop</li>
         <li><kbd>↑</kbd> / <kbd>W</kbd> girar ↻ · <kbd>Z</kbd> girar ↺</li>
         <li><kbd>Espaço</kbd> hard drop</li>
+        <li><kbd>C</kbd> / <kbd>Shift</kbd> hold</li>
         <li><kbd>P</kbd> / <kbd>Esc</kbd> pausa</li>
       </ul>
     </div>

@@ -25,6 +25,9 @@ export const HARD_DROP_POINTS_PER_CELL = 2;
 // Combo n (n-ésima limpeza seguida, começando em 1 na segunda) vale COMBO_BONUS * n.
 export const COMBO_BONUS = 50;
 
+// [5] Fila de próximas peças (RF03) exibida ao jogador.
+export const NEXT_QUEUE_SIZE = 3;
+
 // Estados da máquina de estados do GameEngine.
 export const GameStatus = Object.freeze({
   READY: 'READY',

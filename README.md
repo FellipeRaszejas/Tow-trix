@@ -9,13 +9,15 @@ Tetris "time attack" com visual neon (2D agora, 3D em sprint futura).
 ```
 Tow-trix/
 ├── docker-compose.yml          # PostgreSQL 17 local
+├── docs/                       # plano de testes
+├── wiki/                       # páginas da wiki (GitHub Wiki)
 ├── database/init/              # cria o banco de testes na 1ª subida
 ├── backend/
 │   ├── pom.xml
 │   └── src/
 │       ├── main/java/com/towtrix/
 │       │   ├── TowTrixApplication.java
-│       │   ├── config/         # CORS
+│       │   ├── config/         # CORS e tratamento de erros (ProblemDetail)
 │       │   └── score/          # entidade, repository, service, controller, DTOs
 │       ├── main/resources/
 │       │   ├── application.properties
@@ -30,8 +32,13 @@ Tow-trix/
         ├── input/              # teclas/remapeamento, DAS/ARR (InputController), configurações, tela cheia + testes
         ├── api/                # cliente HTTP da API de scores
         ├── hooks/              # useGame (loop), useBestScore (API), useSettings (localStorage)
-        └── components/         # HUD, overlay, prévia de peça (fila e hold)
+        └── components/         # HUD, overlay/menus, configurações, histórico, prévia de peça
 ```
+
+## Documentação
+
+- **Wiki:** páginas em [`wiki/`](wiki/Home.md) (arquitetura, regras, API, banco, testes, decisões, glossário), prontas para publicar no GitHub Wiki.
+- **Plano de testes:** [`docs/plano-de-testes.md`](docs/plano-de-testes.md), com todos os casos, passos e resultado esperado.
 
 ## Pré-requisitos
 
@@ -119,7 +126,7 @@ Regras cruzadas (barram números impossíveis):
 | backend (testes) | `TEST_DB_URL` | `jdbc:postgresql://localhost:5432/towtrix_test` |
 | frontend | `VITE_API_URL` | vazio (em dev o Vite faz proxy) |
 
-## Controles (padrão; todos remapeáveis na tela **Controles**)
+## Controles (padrão; todos remapeáveis na tela **Configurações**)
 
 | Tecla | Ação |
 |---|---|

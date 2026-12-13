@@ -5,6 +5,8 @@ import { Renderer2D } from '../renderers/Renderer2D.js';
 import { actionForKey } from '../input/keyboard.js';
 import { InputController } from '../input/InputController.js';
 import { toggleFullscreen } from '../input/fullscreen.js';
+import { ParticleSystem } from '../effects/ParticleSystem.js';
+import { getTheme } from '../renderers/themes.js';
 
 const STEP_MS = 1000 / 60; // lógica a 60 passos/s, independente do FPS da tela (RNF01)
 const MAX_FRAME_MS = 250; // evita "espiral da morte" ao voltar de uma aba inativa
@@ -56,6 +58,8 @@ export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }
   const handlingRef = useRef(settings.handling);
   const inputEnabledRef = useRef(inputEnabled);
   const controllerRef = useRef(null);
+  const rendererRef = useRef(null);
+  const visualRef = useRef(settings.visual);
   useEffect(() => {
     onGameOverRef.current = onGameOver;
     bindingsRef.current = settings.bindings;
@@ -63,13 +67,20 @@ export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }
     inputEnabledRef.current = inputEnabled;
     controllerRef.current?.setHandling(settings.handling);
     if (!inputEnabled) controllerRef.current?.releaseAll();
+    // [7] Visual em tempo real (RF13/RF14): o renderer troca tema/padrões já no próximo frame.
+    visualRef.current = settings.visual;
+    rendererRef.current?.setTheme(getTheme(settings.visual.theme));
+    rendererRef.current?.setPatterns(settings.visual.patterns);
   }, [onGameOver, settings, inputEnabled]);
 
   const [hud, setHud] = useState(() => hudFrom(engine.getSnapshot()));
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const renderer = new Renderer2D(canvas);
+    const renderer = new Renderer2D(canvas, getTheme(visualRef.current.theme));
+    renderer.setPatterns(visualRef.current.patterns);
+    rendererRef.current = renderer;
+    const particles = new ParticleSystem();
 
     // O controller fala com o engine para jogadas e com os comandos para start/pausa/tela cheia.
     const target = {
@@ -96,12 +107,18 @@ export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }
 
     // [2] Eventos do engine -> efeitos visuais e callback de fim de jogo
     const unsubscribers = [
-      engine.on('linesCleared', ({ rows, combo, points }) => {
+      engine.on('linesCleared', ({ rows, clearedCells, combo, points }) => {
         const now = performance.now();
         renderer.flashRows(rows, now);
         renderer.showText(combo > 0 ? `COMBO ×${combo}  +${points}` : `+${points}`, now);
+        if (visualRef.current.particles) {
+          particles.emitLineClear(clearedCells, (type) => renderer.theme.pieces[type]);
+        }
       }),
-      engine.on('hardDrop', ({ cells }) => renderer.glowCells(cells, performance.now())),
+      engine.on('hardDrop', ({ type, cells }) => {
+        renderer.glowCells(cells, performance.now());
+        if (visualRef.current.particles) particles.emitHardDrop(cells, renderer.theme.pieces[type]);
+      }),
       engine.on('gameOver', (result) => {
         controller.releaseAll();
         onGameOverRef.current?.(result);
@@ -115,15 +132,19 @@ export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }
     let lastHud = hudFrom(engine.getSnapshot());
 
     const frame = (now) => {
-      accumulator += Math.min(now - last, MAX_FRAME_MS);
+      const frameMs = Math.min(now - last, MAX_FRAME_MS);
+      accumulator += frameMs;
       last = now;
+      // Partículas são só visuais: avançam pelo tempo do frame (não precisam do passo fixo).
+      if (visualRef.current.particles) particles.update(frameMs);
+      else if (particles.count > 0) particles.clear();
       while (accumulator >= STEP_MS) {
         controller.update(STEP_MS);
         engine.update(STEP_MS);
         accumulator -= STEP_MS;
       }
       const snapshot = engine.getSnapshot();
-      renderer.draw(snapshot, now);
+      renderer.draw(snapshot, now, particles.particles);
 
       const nextHud = hudFrom(snapshot);
       if (Object.keys(nextHud).some((key) => nextHud[key] !== lastHud[key])) {
@@ -171,6 +192,7 @@ export function useGame(canvasRef, { onGameOver, settings, inputEnabled = true }
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       renderer.dispose();
       controllerRef.current = null;
+      rendererRef.current = null;
     };
   }, [canvasRef, engine, commands]);
 

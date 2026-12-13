@@ -58,12 +58,31 @@ describe('settings (parse/serialize)', () => {
       ...DEFAULT_SETTINGS,
       bindings: assignKey(DEFAULT_BINDINGS, 'hold', 'KeyQ'),
       handling: { das: 120, arr: 0 },
+      visual: { theme: 'cyber', patterns: true, particles: false },
     };
     expect(parseSettings(serializeSettings(custom))).toEqual(custom);
   });
 
   it.each([null, '', '{quebrado', '[]', '{"version":999}'])('valor inválido (%s) volta ao padrão', (text) => {
     expect(parseSettings(text)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('configuração salva antes da Sprint 5 (sem visual) mantém as teclas e usa o visual padrão', () => {
+    const custom = assignKey(DEFAULT_BINDINGS, 'hold', 'KeyQ');
+    const text = JSON.stringify({ version: 1, bindings: custom, handling: { das: 100, arr: 20 } });
+    const parsed = parseSettings(text);
+    expect(parsed.bindings.hold).toContain('KeyQ');
+    expect(parsed.visual).toEqual(DEFAULT_SETTINGS.visual);
+  });
+
+  it('tema desconhecido e tipos errados no visual voltam ao padrão', () => {
+    const text = JSON.stringify({
+      version: 1,
+      bindings: DEFAULT_BINDINGS,
+      handling: { das: 170, arr: 50 },
+      visual: { theme: 'hacker', patterns: 'sim', particles: false },
+    });
+    expect(parseSettings(text).visual).toEqual({ theme: 'neonDark', patterns: false, particles: false });
   });
 
   it('limita DAS/ARR à faixa permitida e arredonda', () => {

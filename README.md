@@ -25,7 +25,8 @@ Tow-trix/
     ├── vite.config.js          # proxy /api -> localhost:8080
     └── src/
         ├── engine/             # regras do jogo (board, peças, SRS, 7-bag, GameEngine) + testes
-        ├── renderers/          # Renderer2D (canvas), temas, desenho do mino
+        ├── renderers/          # Renderer2D (canvas), 3 temas, estilos de mino, padrões de daltonismo + testes
+        ├── effects/            # ParticleSystem (simulação pura, decaimento exponencial) + testes
         ├── input/              # teclas/remapeamento, DAS/ARR (InputController), configurações, tela cheia + testes
         ├── api/                # cliente HTTP da API de scores
         ├── hooks/              # useGame (loop), useBestScore (API), useSettings (localStorage)
@@ -81,6 +82,7 @@ Nenhum teste usa mock. O backend sobe um servidor HTTP de verdade, numa porta al
 | Método | Rota | Corpo | Resposta |
 |---|---|---|---|
 | `GET` | `/api/scores/best` | | `200 { "bestScore": 3000 }` |
+| `GET` | `/api/scores/summary` | | `200 { totalMatches, bestScore, averageScore, totalLines, bestPiecesPerSecond, endReasons: { TIME_UP, BLOCK_OUT, LOCK_OUT, QUIT } }` |
 | `POST` | `/api/scores` | ver abaixo | `201 { id, score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs, createdAt, bestScore, newBest }` |
 
 Corpo do `POST /api/scores`:
@@ -131,7 +133,7 @@ Regras cruzadas (barram números impossíveis):
 | F | tela cheia |
 | Enter | iniciar / jogar de novo |
 
-Teclas, DAS (170 ms) e ARR (50 ms) ficam salvos no `localStorage` (chave `towtrix.settings`). Tab e Esc não podem ser atribuídos pela tela de controles.
+Teclas, DAS (170 ms), ARR (50 ms), tema, padrões de daltonismo e partículas ficam salvos no `localStorage` (chave `towtrix.settings`), e tudo se configura na tela **Configurações**. Tab e Esc não podem ser atribuídos pela tela de controles.
 
 ## Decisões registradas
 
@@ -147,6 +149,13 @@ Teclas, DAS (170 ms) e ARR (50 ms) ficam salvos no `localStorage` (chave `towtri
 - Input com DAS/ARR próprios (`InputController`), que ignora a repetição automática do sistema operacional. A última direção apertada vence; ao soltá-la, a direção oposta volta a valer com o DAS zerado. ARR 0 faz a peça ir direto até a parede.
 - A pausa (RF19) congela o timer e mostra os atalhos atuais, com as opções Continuar, Reiniciar, Controles e Encerrar. O jogo também pausa sozinho quando a janela perde o foco.
 - As configurações do jogador ficam no `localStorage`, como pede o documento. Dado salvo inválido ou corrompido volta ao padrão, sem quebrar o jogo.
+- 3 temas (RF13), que trocam em tempo real o canvas (estilo do mino) e a interface (variáveis CSS por `[data-theme]`):
+  - **Neon Dark** (padrão): centro luminoso e glow;
+  - **Cyber**: bloco sólido com chanfro e linhas de scan;
+  - **Minimal**: claro, cor chapada e sem glow.
+- Daltonismo (RF14): cada peça ganha um padrão geométrico próprio (I listras, O círculo, T triângulo, S /, Z \\, J quadrado, L +). Os padrões valem no tabuleiro, na fila e no hold.
+- Partículas (RF12): aparecem no hard drop (poeira) e na limpeza de linha (faíscas na cor de cada bloco). O brilho segue `e^(-t/220ms)`, há arrasto exponencial na velocidade e o total é limitado a 500 partículas. A simulação é pura e fica em `effects/`, para ser reaproveitada pelo Renderer3D.
+- O painel **Histórico** mostra os agregados do servidor (`/summary`) e se atualiza a cada partida salva.
 - Sem ranking e sem anti-cheat. O backend guarda as partidas e informa o maior score.
 - Spring Boot 4.2 em vez de 3.x, porque o 3.5 saiu do suporte gratuito em 30/06/2026.
 - Flyway em vez de `schema.sql`: as migrações ficam versionadas e o Hibernate só valida o schema.
@@ -161,7 +170,7 @@ Teclas, DAS (170 ms) e ARR (50 ms) ficam salvos no `localStorage` (chave `towtri
 | 2 | Timer de 120 s, curva de gravity, combos, lock delay de 500 ms; API salva `maxCombo` e `endReason` (migração V2) e devolve erros por campo | ✅ |
 | 3 | Hold, ghost piece, fila de 3 peças; API salva estatísticas da partida (migração V3) com regras cruzadas | ✅ |
 | 4 | Input: DAS/ARR, remapeamento de teclas, tela de pausa completa, tela cheia (F), pausa automática; API aceita `QUIT` (migração V4) | ✅ |
-| 5 | Temas (Cyber, Minimal), suporte a daltonismo, partículas | |
+| 5 | Temas (Neon Dark, Cyber, Minimal), padrões de daltonismo, partículas; API `GET /api/scores/summary` + painel Histórico | ✅ |
 | 6 | Áudio (BGM/SFX sintetizados, volumes separados) | |
 | 7 | Renderer3D, troca 2D/3D em tempo real e fallback | |
 | 8 | Mobile: layout responsivo, gestos e botões | |

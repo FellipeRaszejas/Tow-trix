@@ -192,6 +192,54 @@ class ScoreApiIntegrationTest {
         assertThat(body(post("/api/scores", scoreJson(900, 4, 0, "QUIT")))).containsEntry("newBest", true);
     }
 
+    // ---------- Sprint 5: resumo agregado ----------
+
+    @Test
+    void summaryOfEmptyDatabaseIsAllZeros() throws Exception {
+        HttpResponse<String> response = get("/api/scores/summary");
+
+        assertThat(response.statusCode()).isEqualTo(200);
+        Map<String, Object> summary = body(response);
+        assertThat(number(summary, "totalMatches")).isZero();
+        assertThat(number(summary, "bestScore")).isZero();
+        assertThat(number(summary, "averageScore")).isZero();
+        assertThat(number(summary, "totalLines")).isZero();
+        assertThat(((Number) summary.get("bestPiecesPerSecond")).doubleValue()).isZero();
+        // todos os motivos aparecem, mesmo sem partidas
+        assertThat(nested(summary, "endReasons")).containsOnlyKeys("TIME_UP", "BLOCK_OUT", "LOCK_OUT", "QUIT");
+    }
+
+    @Test
+    void summaryAggregatesAllMatches() throws Exception {
+        post("/api/scores", scoreJson(300, 4, 0, "TIME_UP", 20, 0, 60_000)); // 0,33 PPS
+        post("/api/scores", scoreJson(900, 6, 2, "QUIT", 30, 2, 10_000)); // 3,00 PPS
+        post("/api/scores", scoreJson(0, 0, 0, "BLOCK_OUT", 5, 0, 20_000)); // 0,25 PPS
+
+        Map<String, Object> summary = body(get("/api/scores/summary"));
+
+        assertThat(number(summary, "totalMatches")).isEqualTo(3);
+        assertThat(number(summary, "bestScore")).isEqualTo(900);
+        assertThat(number(summary, "averageScore")).isEqualTo(400); // (300 + 900 + 0) / 3
+        assertThat(number(summary, "totalLines")).isEqualTo(10);
+        assertThat(((Number) summary.get("bestPiecesPerSecond")).doubleValue()).isEqualTo(3.0);
+        Map<String, Object> reasons = nested(summary, "endReasons");
+        assertThat(number(reasons, "TIME_UP")).isEqualTo(1);
+        assertThat(number(reasons, "QUIT")).isEqualTo(1);
+        assertThat(number(reasons, "BLOCK_OUT")).isEqualTo(1);
+        assertThat(number(reasons, "LOCK_OUT")).isZero();
+    }
+
+    @Test
+    void summaryRoundsAverageAndPps() throws Exception {
+        post("/api/scores", scoreJson(100, 1, 0, "TIME_UP", 10, 0, 3_000)); // 3,333... PPS
+        post("/api/scores", scoreJson(201, 1, 0, "TIME_UP", 10, 0, 60_000));
+
+        Map<String, Object> summary = body(get("/api/scores/summary"));
+
+        assertThat(number(summary, "averageScore")).isEqualTo(151); // 150,5 arredonda para 151
+        assertThat(((Number) summary.get("bestPiecesPerSecond")).doubleValue()).isEqualTo(3.33);
+    }
+
     @Test
     void rejectsMissingStats() throws Exception {
         assertBadRequest(post("/api/scores",
@@ -241,12 +289,22 @@ class ScoreApiIntegrationTest {
                 """.formatted(score, lines, maxCombo, endReason, piecesPlaced, holdsUsed, durationMs);
     }
 
-    // Normaliza números para Long: o parser pode devolver Integer ou Long conforme o tamanho do valor.
+    // Normaliza inteiros para Long: o parser pode devolver Integer ou Long conforme o tamanho do valor.
+    // Decimais (Double) ficam como estão.
     private Map<String, Object> body(HttpResponse<String> response) {
         Map<String, Object> normalized = new java.util.LinkedHashMap<>();
         json.parseMap(response.body()).forEach((key, value) ->
-                normalized.put(key, value instanceof Number number ? (Object) number.longValue() : value));
+                normalized.put(key, value instanceof Integer number ? (Object) number.longValue() : value));
         return normalized;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> nested(Map<String, Object> map, String key) {
+        return (Map<String, Object>) map.get(key);
+    }
+
+    private static long number(Map<String, Object> map, String key) {
+        return ((Number) map.get(key)).longValue();
     }
 
     private URI uri(String path) {

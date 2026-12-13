@@ -65,7 +65,7 @@ export function Overlay({ hud, lastMatch, best, bindings, commands, onOpenSettin
           <p>Faça o máximo de pontos em 2 minutos.</p>
           <div className="menu-buttons">
             <MenuButton primary onClick={commands.start}>Jogar ({startKey})</MenuButton>
-            <MenuButton onClick={onOpenSettings}>Controles</MenuButton>
+            <MenuButton onClick={onOpenSettings}>Configurações</MenuButton>
           </div>
         </>
       )}
@@ -79,7 +79,7 @@ export function Overlay({ hud, lastMatch, best, bindings, commands, onOpenSettin
           <div className="menu-buttons vertical">
             <MenuButton primary onClick={commands.resume}>Continuar</MenuButton>
             <MenuButton onClick={commands.restart}>Reiniciar partida</MenuButton>
-            <MenuButton onClick={onOpenSettings}>Controles</MenuButton>
+            <MenuButton onClick={onOpenSettings}>Configurações</MenuButton>
             <MenuButton onClick={commands.quit}>Encerrar partida</MenuButton>
           </div>
         </>
@@ -101,7 +101,7 @@ export function Overlay({ hud, lastMatch, best, bindings, commands, onOpenSettin
           <SaveStatus best={best} lastMatch={lastMatch} />
           <div className="menu-buttons">
             <MenuButton primary onClick={commands.start}>Jogar de novo ({startKey})</MenuButton>
-            <MenuButton onClick={onOpenSettings}>Controles</MenuButton>
+            <MenuButton onClick={onOpenSettings}>Configurações</MenuButton>
           </div>
         </>
       )}

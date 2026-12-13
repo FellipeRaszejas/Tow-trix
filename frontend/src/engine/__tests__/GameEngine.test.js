@@ -126,6 +126,9 @@ describe('GameEngine', () => {
     expect(engine.score).toBe(points);
     expect(events).toHaveLength(1);
     expect(events[0].count).toBe(count);
+    // conteúdo das linhas removidas, para as partículas (Sprint 5)
+    expect(events[0].clearedCells).toHaveLength(count);
+    expect(events[0].clearedCells[0].types).toEqual(['I', ...Array(9).fill('J')]);
   });
 
   it('game over (block out) quando a peça nova nasce em cima de blocos', () => {

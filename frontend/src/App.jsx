@@ -1,12 +1,15 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useGame } from './hooks/useGame.js';
 import { useBestScore } from './hooks/useBestScore.js';
 import { useSettings } from './hooks/useSettings.js';
+import { useSummary } from './hooks/useSummary.js';
 import { EndReason } from './engine/constants.js';
 import { Hud } from './components/Hud.jsx';
 import { PiecePreview } from './components/PiecePreview.jsx';
 import { Overlay } from './components/Overlay.jsx';
 import { SettingsPanel } from './components/SettingsPanel.jsx';
+import { StatsPanel } from './components/StatsPanel.jsx';
+import { getTheme } from './renderers/themes.js';
 import { keyLabel } from './input/keyboard.js';
 
 // Partida encerrada pelo menu sem nenhuma peça fixada não tem o que registrar.
@@ -22,6 +25,15 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Resultado completo da última partida (motivo e estatísticas), vindo do evento gameOver do engine.
   const [lastMatch, setLastMatch] = useState(null);
+  // Histórico do servidor: rebusca toda vez que uma partida nova é salva (id muda).
+  const stats = useSummary(best.lastResult?.id);
+  const theme = getTheme(settings.visual.theme);
+  const { patterns } = settings.visual;
+
+  // [7] Tema da interface: o CSS troca as variáveis por [data-theme] (index.css).
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme.id;
+  }, [theme.id]);
 
   // Fim de jogo => envia a partida para o backend; a resposta já traz o recorde atualizado.
   const handleGameOver = useCallback(
@@ -53,10 +65,20 @@ export default function App() {
           <h3 className="panel-title">
             Hold <kbd>{keyLabel(settings.bindings.hold[0])}</kbd>
           </h3>
-          <PiecePreview type={hud.holdType} dimmed={!hud.canHold} label="Peça guardada" />
+          <PiecePreview
+            type={hud.holdType}
+            dimmed={!hud.canHold}
+            label="Peça guardada"
+            theme={theme}
+            patterns={patterns}
+          />
         </section>
         <section className="panel">
           <Hud hud={hud} best={best} />
+        </section>
+        <section className="panel">
+          <h3 className="panel-title">Histórico</h3>
+          <StatsPanel stats={stats} />
         </section>
       </aside>
 
@@ -92,7 +114,14 @@ export default function App() {
           <div className="next-queue">
             {nextQueue.map((type, index) => (
               // índice como key: a posição na fila é a identidade do slot
-              <PiecePreview key={index} type={type} cell={index === 0 ? 20 : 14} label={`Próxima ${index + 1}`} />
+              <PiecePreview
+                key={index}
+                type={type}
+                cell={index === 0 ? 20 : 14}
+                label={`Próxima ${index + 1}`}
+                theme={theme}
+                patterns={patterns}
+              />
             ))}
           </div>
         </section>

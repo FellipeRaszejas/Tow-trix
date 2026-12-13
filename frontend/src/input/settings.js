@@ -1,4 +1,5 @@
 import { ACTION_IDS, DEFAULT_BINDINGS, RESERVED_CODES } from './keyboard.js';
+import { DEFAULT_THEME_ID, THEME_IDS } from '../renderers/themes.js';
 
 // Configurações do jogador salvas no navegador (localStorage), como pede o documento.
 // parseSettings/serializeSettings são funções puras (testáveis); load/save só fazem a ponte com o storage.
@@ -17,7 +18,20 @@ export const DEFAULT_SETTINGS = Object.freeze({
   version: SETTINGS_VERSION,
   bindings: DEFAULT_BINDINGS,
   handling: Object.freeze({ das: 170, arr: 50 }),
+  // Sprint 5: tema (RF13), padrões de daltonismo (RF14) e partículas (RF12).
+  visual: Object.freeze({ theme: DEFAULT_THEME_ID, patterns: false, particles: true }),
 });
+
+// Campos visuais ausentes (configuração salva antes da Sprint 5) ou inválidos voltam ao padrão,
+// sem apagar as teclas que o jogador já tinha configurado.
+function sanitizeVisual(raw) {
+  const defaults = DEFAULT_SETTINGS.visual;
+  return {
+    theme: THEME_IDS.includes(raw?.theme) ? raw.theme : defaults.theme,
+    patterns: typeof raw?.patterns === 'boolean' ? raw.patterns : defaults.patterns,
+    particles: typeof raw?.particles === 'boolean' ? raw.particles : defaults.particles,
+  };
+}
 
 function clampInt(value, { min, max }, fallback) {
   if (!Number.isFinite(value)) return fallback;
@@ -63,11 +77,17 @@ export function parseSettings(text) {
       das: clampInt(raw.handling?.das, HANDLING_LIMITS.das, DEFAULT_SETTINGS.handling.das),
       arr: clampInt(raw.handling?.arr, HANDLING_LIMITS.arr, DEFAULT_SETTINGS.handling.arr),
     },
+    visual: sanitizeVisual(raw.visual),
   };
 }
 
 export function serializeSettings(settings) {
-  return JSON.stringify({ version: SETTINGS_VERSION, bindings: settings.bindings, handling: settings.handling });
+  return JSON.stringify({
+    version: SETTINGS_VERSION,
+    bindings: settings.bindings,
+    handling: settings.handling,
+    visual: settings.visual,
+  });
 }
 
 // localStorage pode lançar erro (modo privado, cota cheia, bloqueado): nesse caso o jogo segue com o que tem.

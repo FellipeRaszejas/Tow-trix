@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
+import java.util.Map;
 
 /** Contratos JSON da API de scores (o que entra e o que sai). */
 public final class ScoreDtos {
@@ -71,6 +72,19 @@ public final class ScoreDtos {
             Instant createdAt,
             long bestScore,
             boolean newBest) {
+    }
+
+    /**
+     * Resposta do GET /api/scores/summary: estatísticas de todas as partidas.
+     * endReasons traz sempre todos os motivos (0 quando não houve), para o frontend não tratar ausência.
+     */
+    public record SummaryResponse(
+            long totalMatches,
+            long bestScore,
+            long averageScore,
+            long totalLines,
+            double bestPiecesPerSecond,
+            Map<EndReason, Long> endReasons) {
     }
 
     /** Resposta do GET /api/scores/best. */

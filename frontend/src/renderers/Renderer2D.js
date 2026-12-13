@@ -12,6 +12,7 @@ export class Renderer2D {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.theme = theme;
+    this.patterns = false; // RF14: padrões de daltonismo
     this.cellSize = 24;
     this.effects = []; // efeitos genéricos temporários (flash de linha, brilho de hard drop)
   }
@@ -27,6 +28,15 @@ export class Renderer2D {
     this.canvas.style.width = `${width}px`;
     this.canvas.style.height = `${height}px`;
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  // Troca de tema/opções em tempo real: vale a partir do próximo frame (RF13).
+  setTheme(theme) {
+    this.theme = theme;
+  }
+
+  setPatterns(enabled) {
+    this.patterns = enabled;
   }
 
   // ---------- Efeitos (disparados pelos eventos do engine) ----------
@@ -45,7 +55,8 @@ export class Renderer2D {
   }
 
   // ---------- Desenho ----------
-  draw(snapshot, now) {
+  // particles: lista do ParticleSystem (coordenadas em células).
+  draw(snapshot, now, particles = []) {
     const { ctx, cellSize: size, theme } = this;
     const width = size * BOARD_COLS;
     const height = size * VISIBLE_ROWS;
@@ -56,7 +67,7 @@ export class Renderer2D {
 
     snapshot.board.forEach((row, y) =>
       row.forEach((type, x) => {
-        if (type) drawMino(ctx, x * size, y * size, size, theme.pieces[type]);
+        if (type) drawMino(ctx, x * size, y * size, size, type, theme, { patterns: this.patterns });
       }),
     );
 
@@ -67,11 +78,14 @@ export class Renderer2D {
     }
 
     if (snapshot.active) {
-      const color = theme.pieces[snapshot.active.type];
-      for (const { x, y } of snapshot.active.cells) drawMino(ctx, x * size, y * size, size, color);
+      const { type } = snapshot.active;
+      for (const { x, y } of snapshot.active.cells) {
+        drawMino(ctx, x * size, y * size, size, type, theme, { patterns: this.patterns });
+      }
     }
 
     this.drawEffects(now);
+    this.drawParticles(particles);
   }
 
   drawGhostCell(px, py, color) {
@@ -108,11 +122,12 @@ export class Renderer2D {
 
     for (const effect of this.effects) {
       const alpha = 1 - (now - effect.start) / effect.duration; // some linearmente
+      const flat = theme.minoStyle === 'flat'; // tema claro: flash discreto e sem glow (senão vira "mancha")
       ctx.save();
-      ctx.globalAlpha = Math.max(0, alpha) * 0.85;
+      ctx.globalAlpha = Math.max(0, alpha) * (flat ? 0.3 : 0.85);
       ctx.fillStyle = theme.flash;
       ctx.shadowColor = theme.flash;
-      ctx.shadowBlur = size;
+      ctx.shadowBlur = flat ? 0 : size;
       if (effect.kind === 'text') {
         this.drawTextEffect(effect, 1 - alpha);
       } else if (effect.kind === 'rows') {
@@ -122,6 +137,21 @@ export class Renderer2D {
       }
       ctx.restore();
     }
+  }
+
+  // Partículas: quadradinhos com brilho aditivo ('lighter') nos temas escuros.
+  drawParticles(particles) {
+    if (particles.length === 0) return;
+    const { ctx, cellSize: size, theme } = this;
+    ctx.save();
+    ctx.globalCompositeOperation = theme.minoStyle === 'flat' ? 'source-over' : 'lighter';
+    for (const p of particles) {
+      const side = p.size * size;
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x * size - side / 2, p.y * size - side / 2, side, side);
+    }
+    ctx.restore();
   }
 
   drawTextEffect(effect, progress) {

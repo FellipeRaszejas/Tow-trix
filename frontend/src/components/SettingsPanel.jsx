@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ACTIONS, FIXED_BINDINGS, RESERVED_CODES, assignKey, keyLabel, removeKey } from '../input/keyboard.js';
 import { HANDLING_LIMITS } from '../input/settings.js';
+import { THEMES } from '../renderers/themes.js';
 
-// Tela de controles (RF17): remapeamento de teclas + ajuste de DAS/ARR.
+// Tela de configurações: visual (RF13, RF14, RF12) + remapeamento de teclas e DAS/ARR (RF17).
 export function SettingsPanel({ settings, persisted, onChange, onReset, onClose }) {
   const [capturing, setCapturing] = useState(null); // id da ação esperando uma tecla
   const [message, setMessage] = useState('');
@@ -41,14 +42,56 @@ export function SettingsPanel({ settings, persisted, onChange, onReset, onClose 
   const setHandling = (key, value) =>
     onChange({ ...settings, handling: { ...settings.handling, [key]: Number(value) } });
 
+  const setVisual = (key, value) => onChange({ ...settings, visual: { ...settings.visual, [key]: value } });
+
   const fixedFor = (actionId) =>
     Object.entries(FIXED_BINDINGS)
       .filter(([, id]) => id === actionId)
       .map(([code]) => code);
 
   return (
-    <div className="settings" role="dialog" aria-label="Controles">
-      <h2>Controles</h2>
+    <div className="settings" role="dialog" aria-label="Configurações">
+      <h2>Configurações</h2>
+
+      <h3 className="settings-section">Visual</h3>
+      <fieldset className="theme-picker">
+        <legend className="muted">Tema</legend>
+        {Object.values(THEMES).map((theme) => (
+          <label key={theme.id} className={settings.visual.theme === theme.id ? 'theme-option selected' : 'theme-option'}>
+            <input
+              type="radio"
+              name="theme"
+              value={theme.id}
+              checked={settings.visual.theme === theme.id}
+              onChange={() => setVisual('theme', theme.id)}
+            />
+            <span className="theme-swatch" style={{ background: theme.background }}>
+              {['I', 'T', 'S', 'L'].map((type) => (
+                <i key={type} style={{ background: theme.pieces[type] }} />
+              ))}
+            </span>
+            {theme.name}
+          </label>
+        ))}
+      </fieldset>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.visual.patterns}
+          onChange={(e) => setVisual('patterns', e.target.checked)}
+        />
+        Padrões nas peças (daltonismo)
+      </label>
+      <label className="toggle">
+        <input
+          type="checkbox"
+          checked={settings.visual.particles}
+          onChange={(e) => setVisual('particles', e.target.checked)}
+        />
+        Partículas
+      </label>
+
+      <h3 className="settings-section">Controles</h3>
 
       <table className="bindings">
         <tbody>

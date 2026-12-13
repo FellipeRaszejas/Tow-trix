@@ -3,6 +3,7 @@ package com.towtrix.score;
 import com.towtrix.score.ScoreDtos.BestScoreResponse;
 import com.towtrix.score.ScoreDtos.ScoreRequest;
 import com.towtrix.score.ScoreDtos.ScoreResponse;
+import com.towtrix.score.ScoreDtos.SummaryResponse;
 import jakarta.validation.Valid;
 import java.net.URI;
 import org.springframework.http.ResponseEntity;
@@ -33,5 +34,11 @@ public class ScoreController {
     @GetMapping("/best")
     public BestScoreResponse best() {
         return new BestScoreResponse(service.bestScore());
+    }
+
+    /** Estatísticas de todas as partidas: total, média, linhas, melhor PPS e motivos de fim. */
+    @GetMapping("/summary")
+    public SummaryResponse summary() {
+        return service.summary();
     }
 }

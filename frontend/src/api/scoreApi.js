@@ -37,6 +37,15 @@ export function getBestScore() {
 }
 
 /**
+ * Estatísticas de todas as partidas (Sprint 5).
+ * @returns {Promise<{ totalMatches: number, bestScore: number, averageScore: number, totalLines: number,
+ *   bestPiecesPerSecond: number, endReasons: Record<'TIME_UP'|'BLOCK_OUT'|'LOCK_OUT'|'QUIT', number> }>}
+ */
+export function getSummary() {
+  return request('/api/scores/summary');
+}
+
+/**
  * endReason usa os mesmos nomes do backend: 'TIME_UP' | 'BLOCK_OUT' | 'LOCK_OUT'.
  * @returns {Promise<{ id: number, score: number, lines: number, maxCombo: number, endReason: string,
  *   piecesPlaced: number, holdsUsed: number, durationMs: number,

@@ -146,7 +146,7 @@ export class GameEngine {
     let distance = 0;
     while (this.tryMove(0, 1)) distance++;
     this.score += distance * HARD_DROP_POINTS_PER_CELL;
-    this.emit('hardDrop', { cells: this.visibleCells(getCells(this.active)), distance });
+    this.emit('hardDrop', { type: this.active.type, cells: this.visibleCells(getCells(this.active)), distance });
     this.lockActive(); // hard drop ignora o lock delay
     return distance;
   }
@@ -303,6 +303,10 @@ export class GameEngine {
     // Line clear instantâneo. O efeito visual é do renderer.
     const { board, clearedRows } = clearFullLines(this.board);
     if (clearedRows.length > 0) {
+      // Conteúdo das linhas removidas, lido ANTES de trocar o board: as partículas usam a cor de cada bloco.
+      const clearedCells = clearedRows
+        .filter((y) => y >= HIDDEN_ROWS)
+        .map((y) => ({ y: y - HIDDEN_ROWS, types: [...this.board[y]] }));
       this.combo++; // [4] limpou de novo => sequência continua
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       this.board = board;
@@ -311,6 +315,7 @@ export class GameEngine {
       this.score += points;
       this.emit('linesCleared', {
         rows: clearedRows.map((y) => y - HIDDEN_ROWS).filter((y) => y >= 0),
+        clearedCells,
         count: clearedRows.length,
         combo: this.combo,
         points,
